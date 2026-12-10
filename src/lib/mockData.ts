@@ -1,5 +1,6 @@
 import { Saree, Supplier, Staff } from '@/types';
 import { Bill } from '@/types/bill';
+import { DEFAULT_LOGO } from '@/assets/defaultLogo';
 
 export const initialSettings = {
   shopName: 'DURGAS',
@@ -17,7 +18,7 @@ export const initialSettings = {
   email: 'durgaspos@gmail.com',
   gstNo: '33BWZPN2210D1ZO',
   gstin: '33BWZPN2210D1ZO',
-  logoUrl: './durgas-logo.jpeg',
+  logoUrl: DEFAULT_LOGO,
   currency: 'INR',
   taxRate: 0,
 };

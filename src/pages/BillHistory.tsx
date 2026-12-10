@@ -18,7 +18,8 @@ import { BillReprintModal } from '@/components/history/BillReprintModal';
 import { BillHistoryTable, DisplayBillItem } from '@/components/history/BillHistoryTable';
 import { ClearHistoryDialog } from '@/components/history/ClearHistoryDialog';
 import { exportBillsToExcelCsv } from '@/components/history/billHistoryUtils';
-
+import { DRAFT_STORAGE_KEY, ActiveBillDraft } from '@/components/billing/useBillingState';
+import { formatBillReceiptForWhatsApp, sendViaWhatsApp } from '@/lib/whatsapp';
 
 const BillHistory: React.FC = () => {
   const navigate = useNavigate();
@@ -56,12 +57,72 @@ const BillHistory: React.FC = () => {
     setShowPrintModal(true);
   };
 
-  const handleWhatsApp = (billNo: string, mobile: string) => {
-    if (mobile === '-' || mobile.length < 10) {
-      toast.error('Invalid mobile number for this bill');
+  const handleEditBill = (rawBill: Bill) => {
+    const draft: ActiveBillDraft = {
+      editingBillId: rawBill.id,
+      billNo: rawBill.billNo,
+      billDate: rawBill.date,
+      billTime: rawBill.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      billType: rawBill.billType || 'TAX INVOICE',
+      customerName: rawBill.customerName || '',
+      customerMobile: rawBill.customerMobile || '',
+      customerPlace: rawBill.customerPlace || '',
+      paymentMethod: rawBill.paymentMethod || 'Cash',
+      enableRoundOff: rawBill.enableRoundOff !== undefined ? rawBill.enableRoundOff : true,
+      termsAndConditions: rawBill.termsAndConditions || settings?.termsConditions || settings?.terms,
+      paperType: 'thermal',
+      items: (rawBill.items || []).map((i: any) => ({
+        id: i.sareeId || i.id,
+        name: i.name,
+        barcode: i.barcode,
+        qty: i.qty,
+        sellingPrice: i.sellingPrice,
+        originalPrice: i.originalPrice,
+        isGstIncluded: Boolean(i.isGstIncluded),
+        discountPercent: i.discountPercent || 0,
+        discountAmount: i.discountAmount || 0,
+        taxPercent: i.taxPercent || 0,
+        taxAmount: i.taxAmount || 0,
+        total: i.total || i.qty * i.sellingPrice,
+      })),
+    };
+    try {
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      toast.info(`Editing invoice ${rawBill.billNo}. All details loaded into billing terminal.`);
+      navigate('/billing');
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to load bill for editing');
+    }
+  };
+
+  const handleWhatsApp = (billNo: string, mobile: string, rawBill?: Bill) => {
+    const targetBill = rawBill || bills.find((b) => b.billNo === billNo || b.id === billNo);
+    if (!targetBill) {
+      toast.error('Bill details not found');
       return;
     }
-    toast.success(`Invoice ${billNo} sent to ${mobile} via WhatsApp!`);
+
+    let customerMobile = mobile !== '-' ? mobile : (targetBill.customerMobile || '');
+    if (!customerMobile || customerMobile.replace(/\D/g, '').length < 10) {
+      const inputMobile = window.prompt(
+        `Enter 10-digit WhatsApp mobile number for ${targetBill.customerName || 'Customer'}:`,
+        ''
+      );
+      if (!inputMobile || inputMobile.replace(/\D/g, '').length < 10) {
+        toast.error('Valid 10-digit mobile number required to send via WhatsApp');
+        return;
+      }
+      customerMobile = inputMobile;
+    }
+
+    const message = formatBillReceiptForWhatsApp(targetBill as any, settings);
+    const opened = sendViaWhatsApp(customerMobile, message);
+    if (opened) {
+      toast.success(`WhatsApp invoice opened for ${customerMobile}!`);
+    } else {
+      toast.error('Failed to open WhatsApp');
+    }
   };
 
   const handleDownload = (billNo: string) => {
@@ -158,6 +219,7 @@ const BillHistory: React.FC = () => {
             onWhatsApp={handleWhatsApp}
             onDownload={handleDownload}
             onDelete={handleDeleteBill}
+            onEdit={handleEditBill}
           />
         </CardContent>
       </Card>

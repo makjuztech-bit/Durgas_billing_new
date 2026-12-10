@@ -105,9 +105,9 @@ export class BPLZCompiler {
 
     // 4. If barcode has empty ^FD^FS, dynamically insert Code 128 auto barcode
     if (norm.barcode) {
-      result = result.replace(/(\^BC[^\^]*)\^FD\s*\^FS/g, `$1^FD>:${this.sanitizeZpl(norm.barcode)}^FS`);
+      result = result.replace(/(\^BC[^^]*)\^FD\s*\^FS/g, `$1^FD>:${this.sanitizeZpl(norm.barcode)}^FS`);
       // 5. If QR code has empty ^FD^FS, dynamically insert QR code
-      result = result.replace(/(\^BQ[^\^]*)\^FD\s*\^FS/g, `$1^FDQA,${this.sanitizeZpl(norm.barcode)}^FS`);
+      result = result.replace(/(\^BQ[^^]*)\^FD\s*\^FS/g, `$1^FDQA,${this.sanitizeZpl(norm.barcode)}^FS`);
     }
 
     return result;

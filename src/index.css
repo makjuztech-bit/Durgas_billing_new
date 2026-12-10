@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Noto+Sans+Tamil:wght@400;500;600;700;800;900&family=Playfair+Display:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -174,8 +174,9 @@
   }
 
   /* Tamil Typography */
-  .tamil-text {
-    font-family: 'Noto Sans Tamil', 'Inter', sans-serif;
+  .tamil-text,
+  .font-tamil {
+    font-family: 'Noto Sans Tamil', 'Latha', 'Vijaya', 'Tamil Sangam MN', 'InaiMathi', sans-serif !important;
   }
 
   /* Invoice Border Pattern */
@@ -275,12 +276,24 @@
     max-width: 76mm !important;
     margin: 0 !important;
     padding: 2mm 0 !important;
-    font-family: monospace, 'Courier New', Courier !important;
+    font-family: 'Courier New', 'Noto Sans Tamil', 'Latha', Courier, monospace !important;
     font-size: 11px !important;
+    font-weight: 600 !important;
     color: #000000 !important;
     background: #ffffff !important;
     box-shadow: none !important;
     border: none !important;
+  }
+
+  .print-thermal-receipt .font-tamil,
+  .print-a4-invoice .font-tamil {
+    font-family: 'Noto Sans Tamil', 'Latha', 'Vijaya', 'Tamil Sangam MN', sans-serif !important;
+  }
+
+  .print-thermal-receipt,
+  .print-thermal-receipt * {
+    color: #000000 !important;
+    border-color: #000000 !important;
   }
 
   /* Standard A4 Invoice Print Spec - Exact Single Sheet Fit */
@@ -292,13 +305,18 @@
     margin: 0 auto !important;
     padding: 5mm !important;
     font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
-    color: #000000 !important;
+    color: #030712 !important;
     background: #ffffff !important;
     box-shadow: none !important;
     border: none !important;
     box-sizing: border-box !important;
     page-break-after: avoid !important;
     break-after: avoid !important;
+  }
+
+  .print-a4-invoice .text-gray-500,
+  .print-a4-invoice .text-gray-600 {
+    color: #1f2937 !important;
   }
 }
 

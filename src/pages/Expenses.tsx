@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { toast } from 'sonner';
-import { API_URL } from '@/lib/config';
+import { db } from '@/lib/firebase';
+import { collection, doc, addDoc, deleteDoc, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { ExpenseFormCard } from '@/components/expenses/ExpenseFormCard';
 import { ExpenseTable, ExpenseItem } from '@/components/expenses/ExpenseTable';
 
@@ -13,71 +14,49 @@ const Expenses: React.FC = () => {
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
 
   useEffect(() => {
-    fetchExpenses();
-  }, []);
+    const q = query(collection(db, 'Expenses'), orderBy('date', 'desc'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const exps: ExpenseItem[] = [];
+      snapshot.forEach((doc) => {
+        exps.push({ _id: doc.id, id: doc.id, ...doc.data() } as ExpenseItem);
+      });
+      setExpenses(exps);
+    }, (error) => {
+      console.error('Error fetching expenses:', error);
+      toast.error('Failed to load expenses');
+    });
 
-  const fetchExpenses = async () => {
-    try {
-      const response = await fetch(`${API_URL}/expenses`);
-      if (response.ok) {
-        const data = await response.json();
-        setExpenses(data);
-        localStorage.setItem('durgas_expenses', JSON.stringify(data));
-        return;
-      }
-    } catch (error) {
-      console.log('Loading expenses in standalone mode');
-    }
-    const saved = localStorage.getItem('durgas_expenses');
-    setExpenses(saved ? JSON.parse(saved) : []);
-  };
+    return () => unsubscribe();
+  }, []);
 
   const handleAdd = async () => {
     if (!amount) return;
 
     try {
-      await fetch(`${API_URL}/expenses`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type, amount: Number(amount), date, note }),
-      });
-    } catch (error) {
-      console.log('Saving expense in standalone mode');
+      const newExp = {
+        type,
+        amount: Number(amount),
+        date,
+        note,
+      };
+      await addDoc(collection(db, 'Expenses'), newExp);
+      setAmount('');
+      setNote('');
+      toast.success('Expense recorded successfully');
+    } catch (error: any) {
+      console.error('Error adding expense:', error);
+      toast.error(`Error saving expense: ${error.message}`);
     }
-
-    const newExp: ExpenseItem = {
-      _id: `EXP-${Date.now().toString().slice(-4)}`,
-      id: `EXP-${Date.now().toString().slice(-4)}`,
-      type,
-      amount: Number(amount),
-      date,
-      note,
-    };
-
-    setExpenses((prev) => {
-      const updated = [newExp, ...prev];
-      localStorage.setItem('durgas_expenses', JSON.stringify(updated));
-      return updated;
-    });
-
-    setAmount('');
-    setNote('');
-    toast.success('Expense recorded successfully');
   };
 
   const handleDelete = async (id: string) => {
     try {
-      await fetch(`${API_URL}/expenses/${id}`, { method: 'DELETE' });
-    } catch (error) {
-      console.log('Deleting expense in standalone mode');
+      await deleteDoc(doc(db, 'Expenses', id));
+      toast.success('Expense deleted');
+    } catch (error: any) {
+      console.error('Error deleting expense:', error);
+      toast.error(`Error deleting expense: ${error.message}`);
     }
-
-    setExpenses((prev) => {
-      const updated = prev.filter((e) => (e._id || e.id) !== id);
-      localStorage.setItem('durgas_expenses', JSON.stringify(updated));
-      return updated;
-    });
-    toast.success('Expense deleted');
   };
 
   const todayStr = new Date().toISOString().split('T')[0];

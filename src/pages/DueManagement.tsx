@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { useData } from '@/contexts/DataContext';
+import { sendViaWhatsApp } from '@/lib/whatsapp';
 
 interface DueRecord {
     id: string;
@@ -35,7 +36,7 @@ interface DueRecord {
 
 const DueManagement: React.FC = () => {
     const navigate = useNavigate();
-    const { bills, updateBill } = useData();
+    const { bills, updateBill, settings } = useData();
     const [searchTerm, setSearchTerm] = useState('');
 
     // Filter bills with dues
@@ -80,9 +81,14 @@ const DueManagement: React.FC = () => {
     };
 
     const handleReminder = (mobile: string, amount: number) => {
-        const text = `Dear Customer, this is a reminder regarding your pending due of ₹${amount}. Please arrange for payment at the earliest. Thank you - Durgas Billing`;
-        window.open(`https://wa.me/91${mobile}?text=${encodeURIComponent(text)}`, '_blank');
-        toast.success(`WhatsApp opened for ${mobile}`);
+        const storeName = settings?.storeName || 'Durgas Gold Covering & Textiles';
+        const text = `Dear Customer, this is a gentle reminder regarding your pending balance of ₹${amount.toLocaleString('en-IN')}. Please arrange for payment at the earliest. Thank you - ${storeName}`;
+        const sent = sendViaWhatsApp(mobile, text);
+        if (sent) {
+            toast.success(`WhatsApp opened for ${mobile}`);
+        } else {
+            toast.error('Invalid mobile number for WhatsApp reminder');
+        }
     };
 
     return (

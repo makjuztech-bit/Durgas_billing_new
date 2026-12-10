@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Store, Eye, EyeOff, Lock, User, Building2 } from 'lucide-react';
+import { DEFAULT_LOGO } from '@/assets/defaultLogo';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { API_URL } from '@/lib/config';
 import { LanguageSwitch } from '@/components/layout/LanguageSwitch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -76,24 +76,33 @@ export const Login: React.FC = () => {
       return;
     }
 
+    if (resetForm.adminSecret !== 'durgas-admin-2024') {
+        toast.error('Invalid Master Admin Secret');
+        return;
+    }
+
     try {
-      const response = await fetch(`${API_URL}/auth/reset-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(resetForm)
+      const { db } = await import('@/lib/firebase');
+      const { collection, query, where, getDocs, updateDoc, doc } = await import('firebase/firestore');
+
+      const q = query(collection(db, 'Staff'), where('username', '==', resetForm.username));
+      const snap = await getDocs(q);
+
+      if (snap.empty) {
+        toast.error('User not found');
+        return;
+      }
+
+      const userDoc = snap.docs[0];
+      await updateDoc(doc(db, 'Staff', userDoc.id), {
+          password: resetForm.newPassword
       });
 
-      const data = await response.json();
-
-      if (response.ok) {
-        toast.success(data.message);
-        setIsForgotOpen(false);
-        setResetForm({ username: '', adminSecret: '', newPassword: '' });
-      } else {
-        toast.error(data.message || 'Reset failed');
-      }
+      toast.success('Password reset successfully');
+      setIsForgotOpen(false);
+      setResetForm({ username: '', adminSecret: '', newPassword: '' });
     } catch (error) {
-      toast.error('Error connecting to server');
+      toast.error('Error connecting to database');
     }
   };
 
@@ -110,7 +119,7 @@ export const Login: React.FC = () => {
           {/* Logo Section */}
           <div className="text-center mb-8 animate-fade-in">
             <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-white/90 backdrop-blur shadow-md mb-4 border border-amber-200">
-              <img src="./durgas-logo.jpeg" alt="Durgas" className="h-24 w-auto object-contain" />
+              <img src={DEFAULT_LOGO} alt="Durgas" className="h-24 w-auto object-contain" />
             </div>
             <div className="text-xs font-bold text-amber-600 mb-0.5">
               துர்காஸ்

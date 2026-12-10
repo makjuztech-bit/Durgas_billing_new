@@ -278,14 +278,9 @@ function pruneNodeModules(nodeModulesDir) {
     'coverage', '.nyc_output',
     '.github', '.vscode', '.idea',
     'man',
-    'scripts',         // build scripts in deps
-    'src',             // source code (we only need compiled output)
-    'prebuilds',       // pre-built binaries (we inject our own)
-    'prebuilt',
-    'build',           // native build artifacts (we inject our own sqlite3)
+    'prebuilds',       // pre-built binaries (we inject our own sqlite3 later)
     'node-gyp',        // build tool
     'node-pre-gyp',    // build tool
-    'prebuild-install',
     'deps',            // sqlite3 deps (contains tarballs)
     '.pnpm',           // pnpm virtual store (not needed inside packaged app)
     '.ignored',        // ignored packages
@@ -307,8 +302,6 @@ function pruneNodeModules(nodeModulesDir) {
     'tr46',
     'codepage',          // Not used
     'cloudinary-core',   // Not used
-    'moment',            // Heavy - not used by backend
-    'moment-timezone',   // Heavy - not used by backend
     'node-gyp',          // Build tool only
     'tar',               // Used by node-gyp only
     'minipass',
@@ -326,18 +319,9 @@ function pruneNodeModules(nodeModulesDir) {
     'tar-stream',
     'pump',
     'bl',
-    'readable-stream',   // Old streams polyfill
-    'core-util-is',
-    'inherits',
-    'isarray',
-    'process-nextick-args',
-    'string_decoder',
-    'util-deprecate',
-    'safe-buffer',
     'core-js',           // Polyfill not needed for Electron's modern Node
     'regenerator-runtime',
     '@types',            // TypeScript types not needed at runtime
-    'undici',            // HTTP client not needed
   ]);
 
   function shouldDeleteDir(dirName, parentPath) {
@@ -434,63 +418,7 @@ function pruneNodeModules(nodeModulesDir) {
  * Copies backend source files, then does a fresh npm install --omit=dev,
  * or falls back to copying+pruning existing node_modules.
  */
-function assembleCleanBackend(appResourceDir) {
-  const backendSrc = path.join(ROOT_DIR, 'backend');
-  const backendDest = path.join(appResourceDir, 'backend');
 
-  // Copy backend source files (excluding node_modules, tests, temp files)
-  log('📂', 'Copying backend source files...');
-  copyDirSync(backendSrc, backendDest, (p, entry) => {
-    const name = entry.name;
-    if (name === 'node_modules') return false;
-    if (name === 'tests' || name === '__tests__') return false;
-    if (name === '.sqlite-wal' || name === '.sqlite-shm') return false;
-    if (p.endsWith('.sqlite-wal') || p.endsWith('.sqlite-shm')) return false;
-    return true;
-  });
-
-  // Try clean npm install first
-  log('📚', 'Installing production-only backend dependencies...');
-  try {
-    execSync('npm install --omit=dev --ignore-scripts --no-optional', {
-      cwd: backendDest,
-      stdio: 'pipe',
-      timeout: 30000,
-    });
-    success('Clean production install succeeded');
-  } catch (err) {
-    warn('npm install failed (network issue), falling back to copy+prune...');
-    // Fallback: copy existing node_modules and aggressively prune
-    copyDirSync(
-      path.join(backendSrc, 'node_modules'),
-      path.join(backendDest, 'node_modules'),
-      (p, entry) => {
-        if (entry.name === '.pnpm') return false; // skip virtual store, symlinks resolve directly
-        return true;
-      }
-    );
-  }
-
-  // Always prune regardless of install method
-  log('🧹', 'Pruning node_modules (removing docs, tests, types, unused packages)...');
-  pruneNodeModules(path.join(backendDest, 'node_modules'));
-
-  // Verify key dependencies exist
-  const requiredDeps = ['express', 'sequelize', 'sqlite3', 'cors', 'bcryptjs', 'jsonwebtoken', 'dotenv'];
-  const missingDeps = requiredDeps.filter(dep =>
-    !fs.existsSync(path.join(backendDest, 'node_modules', dep))
-  );
-  if (missingDeps.length > 0) {
-    warn(`Missing backend dependencies after prune: ${missingDeps.join(', ')}`);
-  } else {
-    success('All required backend dependencies verified');
-  }
-
-  // Report final size
-  const finalSize = getDirSizeBytes(path.join(backendDest, 'node_modules'));
-  const fileCount = countFiles(path.join(backendDest, 'node_modules'));
-  log('📊', `Final backend node_modules: ${formatSize(finalSize)}, ${fileCount} files`);
-}
 
 function countFiles(dir) {
   if (!fs.existsSync(dir)) return 0;
@@ -529,9 +457,13 @@ function buildWindowsPackage(releaseVersionDir, version) {
     }
     log('📦', `Extracting Electron runtime from ${path.basename(winZip)}...`);
     try {
-      execSync(`tar -xf "${winZip}" -C "${appPackageDir}"`, { stdio: 'inherit' });
+      execSync(`unzip -q -o "${winZip}" -d "${appPackageDir}"`, { stdio: 'inherit' });
     } catch {
-      execSync(`powershell -Command "Expand-Archive -Path '${winZip}' -DestinationPath '${appPackageDir}' -Force"`, { stdio: 'inherit' });
+      try {
+        execSync(`tar -xf "${winZip}" -C "${appPackageDir}"`, { stdio: 'inherit' });
+      } catch {
+        execSync(`powershell -Command "Expand-Archive -Path '${winZip}' -DestinationPath '${appPackageDir}' -Force"`, { stdio: 'inherit' });
+      }
     }
   }
 
@@ -558,41 +490,8 @@ function buildWindowsPackage(releaseVersionDir, version) {
   copyDirSync(path.join(ROOT_DIR, 'electron'), path.join(appResourceDir, 'electron'));
   copyDirSync(path.join(ROOT_DIR, 'public'), path.join(appResourceDir, 'public'));
 
-  assembleCleanBackend(appResourceDir);
 
-  // 5. Inject Windows SQLite Native Binary
-  let winSqliteBinary = path.join(ROOT_DIR, 'scripts/binaries/win32-x64/build/Release/node_sqlite3.node');
-  if (!fs.existsSync(winSqliteBinary)) {
-    const backendSqlite = path.join(ROOT_DIR, 'backend/node_modules/sqlite3/build/Release/node_sqlite3.node');
-    if (fs.existsSync(backendSqlite)) {
-      winSqliteBinary = backendSqlite;
-    }
-  }
 
-  if (fs.existsSync(winSqliteBinary)) {
-    log('🔧', 'Injecting Windows-native SQLite3 binary...');
-    
-    // Clear out existing linux bindings to prevent 7za broken symlink/missing file errors
-    const sqliteBindingPath = path.join(appResourceDir, 'backend/node_modules/sqlite3/lib/binding');
-    const sqliteBuildPath = path.join(appResourceDir, 'backend/node_modules/sqlite3/build');
-    if (fs.existsSync(sqliteBindingPath)) fs.rmSync(sqliteBindingPath, { recursive: true, force: true });
-    if (fs.existsSync(sqliteBuildPath)) fs.rmSync(sqliteBuildPath, { recursive: true, force: true });
-
-    const targetDirs = [
-      path.join(appResourceDir, 'backend/node_modules/sqlite3/build/Release'),
-      path.join(appResourceDir, 'backend/node_modules/sqlite3/lib/binding'),
-      path.join(appResourceDir, 'backend/node_modules/sqlite3/lib/binding/napi-v6-win32-x64'),
-    ];
-    for (const d of targetDirs) {
-      try {
-        fs.mkdirSync(d, { recursive: true });
-        fs.copyFileSync(winSqliteBinary, path.join(d, 'node_sqlite3.node'));
-      } catch (e) { /* ignore */ }
-    }
-    success('Windows SQLite native binary injected');
-  } else {
-    warn('Windows sqlite3 binary not found in scripts/binaries/win32-x64 or backend/node_modules');
-  }
 
   // 6. Write minimal package.json
   const appPkg = {
@@ -620,6 +519,7 @@ function buildWindowsPackage(releaseVersionDir, version) {
     const builderConfig = `
 appId: com.makjuz.durgasbilling
 productName: ${DISPLAY_NAME}
+asar: false
 directories:
   output: "${releaseVersionDir.replace(/\\/g, '/')}"
 win:
@@ -649,9 +549,13 @@ nsis:
     const zipName = `${DISPLAY_NAME}-v${version}-Windows.zip`;
     finalExePath = path.join(releaseVersionDir, zipName);
     try {
-      execSync(`tar -a -c -f "${zipName}" "${targetFolderName}"`, { cwd: releaseVersionDir, stdio: 'inherit' });
+      execSync(`zip -r -q "${zipName}" "${targetFolderName}"`, { cwd: releaseVersionDir, stdio: 'inherit' });
     } catch {
-      execSync(`powershell -Command "Compress-Archive -Path '${path.join(releaseVersionDir, targetFolderName)}' -DestinationPath '${finalExePath}' -Force"`, { stdio: 'inherit' });
+      try {
+        execSync(`tar -a -c -f "${zipName}" "${targetFolderName}"`, { cwd: releaseVersionDir, stdio: 'inherit' });
+      } catch {
+        execSync(`powershell -Command "Compress-Archive -Path '${path.join(releaseVersionDir, targetFolderName)}' -DestinationPath '${finalExePath}' -Force"`, { stdio: 'inherit' });
+      }
     }
     if (fs.existsSync(finalExePath)) {
       const stats = fs.statSync(finalExePath);
@@ -712,27 +616,9 @@ function buildLinuxPackage(releaseVersionDir, version) {
   copyDirSync(path.join(ROOT_DIR, 'electron'), path.join(appResourceDir, 'electron'));
   copyDirSync(path.join(ROOT_DIR, 'public'), path.join(appResourceDir, 'public'));
 
-  assembleCleanBackend(appResourceDir);
 
-  // 4. Inject Linux SQLite Native Binary
-  const linuxSqliteBinary = path.join(ROOT_DIR, 'scripts/binaries/linux-x64/build/Release/node_sqlite3.node');
-  if (fs.existsSync(linuxSqliteBinary)) {
-    log('🔧', 'Injecting Linux-native SQLite3 binary...');
-    const targetDirs = [
-      path.join(appResourceDir, 'backend/node_modules/sqlite3/build/Release'),
-      path.join(appResourceDir, 'backend/node_modules/sqlite3/lib/binding'),
-      path.join(appResourceDir, 'backend/node_modules/sqlite3/lib/binding/napi-v6-linux-x64'),
-    ];
-    for (const d of targetDirs) {
-      try {
-        fs.mkdirSync(d, { recursive: true });
-        fs.copyFileSync(linuxSqliteBinary, path.join(d, 'node_sqlite3.node'));
-      } catch (e) { /* ignore */ }
-    }
-    success('Linux SQLite native binary injected');
-  } else {
-    warn('Linux sqlite3 binary not found in scripts/binaries/linux-x64');
-  }
+
+
 
   // 5. Write minimal package.json
   const appPkg = {

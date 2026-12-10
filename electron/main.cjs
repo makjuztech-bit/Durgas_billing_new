@@ -1,25 +1,23 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 const fs = require('fs');
+
+app.commandLine.appendSwitch('proxy-bypass-list', '127.0.0.1,localhost,::1');
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('no-sandbox');
   app.commandLine.appendSwitch('disable-gpu-sandbox');
 
-  const waylandDisplay = process.env.WAYLAND_DISPLAY || 'wayland-0';
-  const xdgRuntimeDir = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid ? process.getuid() : 1000}`;
-  const waylandSocket = path.join(xdgRuntimeDir, waylandDisplay);
-  if (process.env.WAYLAND_DISPLAY && !fs.existsSync(waylandSocket)) {
-    delete process.env.WAYLAND_DISPLAY;
-    app.commandLine.appendSwitch('ozone-platform', 'x11');
-  } else if (!process.env.WAYLAND_DISPLAY && process.env.DISPLAY) {
-    app.commandLine.appendSwitch('ozone-platform', 'x11');
-  }
+  // Suppress harmless Linux Mesa/OpenGL VSync driver diagnostic messages
+  app.commandLine.appendSwitch('log-level', '3');
+
+  // Force X11 on Linux to prevent Wayland GTK print dialog crashes (Broken pipe)
+  delete process.env.WAYLAND_DISPLAY;
+  app.commandLine.appendSwitch('ozone-platform', 'x11');
 }
 
 let mainWindow = null;
-let serverProcess = null;
 
 function getAppFilePath(relativeSubpath) {
   const candidatePaths = [
@@ -36,60 +34,7 @@ function getAppFilePath(relativeSubpath) {
   return path.join(__dirname, relativeSubpath);
 }
 
-function getBackendScriptPath() {
-  const candidatePaths = [
-    getAppFilePath('backend/server.js'),
-    path.join(__dirname, '../backend/server.js'),
-    path.join(process.resourcesPath || '', 'app/backend/server.js'),
-    path.join(__dirname, 'backend/server.js'),
-    path.join(__dirname, 'resources/app/backend/server.js')
-  ];
-  for (const p of candidatePaths) {
-    if (p && fs.existsSync(p)) return p;
-  }
-  return path.join(__dirname, '../backend/server.js');
-}
 
-function startBackendServer() {
-  const serverScript = getBackendScriptPath();
-  const dbDir = path.join(app.getPath('userData'), 'data');
-  if (!fs.existsSync(dbDir)) {
-    try {
-      fs.mkdirSync(dbDir, { recursive: true });
-    } catch (e) {
-      console.warn('[ELECTRON] Error creating data directory:', e);
-    }
-  }
-  const dbPath = path.join(dbDir, 'database.sqlite');
-
-  console.log('[ELECTRON] Starting backend server:', serverScript);
-  console.log('[ELECTRON] Database file location:', dbPath);
-
-  const isPackaged = app.isPackaged;
-  const nodeExecutable = isPackaged ? process.execPath : 'node';
-  const backendCwd = path.dirname(serverScript);
-
-  serverProcess = spawn(nodeExecutable, [serverScript], {
-    cwd: backendCwd,
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: isPackaged ? '1' : undefined,
-      PORT: process.env.PORT || '5000',
-      DATABASE_PATH: dbPath,
-      NODE_ENV: isPackaged ? 'production' : (process.env.NODE_ENV || 'development')
-    },
-    stdio: 'inherit',
-    windowsHide: true
-  });
-
-  serverProcess.on('error', (err) => {
-    console.error('[ELECTRON] Failed to start backend server:', err);
-  });
-
-  serverProcess.on('exit', (code, signal) => {
-    console.log(`[ELECTRON] Backend server exited (code: ${code}, signal: ${signal})`);
-  });
-}
 
 function createWindow() {
   const iconPath = getAppFilePath('public/logo.png');
@@ -110,6 +55,15 @@ function createWindow() {
       contextIsolation: true,
       preload: fs.existsSync(preloadPath) ? preloadPath : path.join(__dirname, 'preload.cjs')
     }
+  });
+
+  // Handle external links (e.g. WhatsApp wa.me links) to open in native desktop browser/app
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https:') || url.startsWith('http:') || url.startsWith('mailto:') || url.startsWith('tel:')) {
+      shell.openExternal(url);
+      return { action: 'deny' };
+    }
+    return { action: 'allow' };
   });
 
   const isDev = !app.isPackaged && (process.env.NODE_ENV === 'development' || process.argv.includes('--dev') || !fs.existsSync(getAppFilePath('dist/index.html')));
@@ -140,22 +94,11 @@ function createWindow() {
 }
 
 app.on('ready', () => {
-  // If running in development and backend already started by concurrently, don't spawn duplicate
-  const isDevWithSeparateBackend = !app.isPackaged && process.argv.includes('--dev');
-  if (!isDevWithSeparateBackend) {
-    startBackendServer();
-  } else {
-    console.log('[ELECTRON] Development mode: Backend handled by dev script');
-  }
-  
+  console.log('[ELECTRON] Development mode: Backend handled natively by React');
   setTimeout(createWindow, 800);
 });
 
 app.on('window-all-closed', () => {
-  if (serverProcess) {
-    serverProcess.kill();
-    serverProcess = null;
-  }
   if (process.platform !== 'darwin') {
     app.quit();
   }
@@ -168,10 +111,6 @@ app.on('activate', () => {
 });
 
 app.on('before-quit', () => {
-  if (serverProcess) {
-    serverProcess.kill();
-    serverProcess = null;
-  }
 });
 
 // IPC handler for printing receipts (supports silent & thermal)
@@ -188,3 +127,14 @@ ipcMain.on('print-receipt', (event, options) => {
     });
   }
 });
+
+// IPC handler to open external URLs (e.g. WhatsApp) in default browser or desktop app
+ipcMain.on('open-external', (event, url) => {
+  if (url && (url.startsWith('https:') || url.startsWith('http:') || url.startsWith('mailto:') || url.startsWith('tel:'))) {
+    shell.openExternal(url).catch((err) => {
+      console.warn('[ELECTRON] Failed to open external URL:', err);
+    });
+  }
+});
+
+

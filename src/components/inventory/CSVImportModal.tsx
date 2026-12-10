@@ -52,8 +52,12 @@ export const CSVImportModal: React.FC<CSVImportModalProps> = ({ open, onOpenChan
 
         const name = getVal('product_name', 'name', 'productname');
         let barcode = getVal('barcode', 'code', 'product_code');
-        const priceStr = getVal('price', 'selling_price', 'sellingprice', 'rate', 'mrp');
+        const sellingPriceStr = getVal('selling_price', 'sellingprice', 'price', 'rate', 'mrp');
+        const costPriceStr = getVal('cost_price', 'costprice', 'cost', 'purchase_price', 'purchaseprice');
         const stockStr = getVal('stock', 'stock_qty', 'stockqty', 'qty', 'quantity');
+        const gstStr = getVal('gst_percent', 'gst', 'gstpercent', 'tax', 'tax_percent', 'taxpercent', 'gst%');
+        const gstTypeStr = getVal('gst_type', 'gsttype', 'gst_inclusive', 'is_gst_included', 'price_includes_gst', 'inclusive');
+        const isGstIncluded = gstTypeStr ? ['true', 'yes', 'y', '1', 'incl', 'inclusive'].includes(gstTypeStr.toLowerCase()) : false;
 
         // If barcode is quoted with equals (e.g. ="000123"), clean it up
         if (barcode.startsWith('="') && barcode.endsWith('"')) {
@@ -63,7 +67,7 @@ export const CSVImportModal: React.FC<CSVImportModalProps> = ({ open, onOpenChan
         }
 
         if (!name) throw new Error(`Row ${index + 1}: Product Name is required.`);
-        if (!priceStr) throw new Error(`Row ${index + 1}: Price is required for ${name}.`);
+        if (!sellingPriceStr) throw new Error(`Row ${index + 1}: Selling Price is required for ${name}.`);
         if (barcode && barcode.toUpperCase().includes('E+')) {
           throw new Error(`Row ${index + 1}: Barcode for ${name} contains scientific notation (${barcode}). Please format the column as Text in Excel.`);
         }
@@ -71,10 +75,12 @@ export const CSVImportModal: React.FC<CSVImportModalProps> = ({ open, onOpenChan
         return {
           name,
           barcode: barcode || undefined, // Allow backend to generate if missing
-          sellingPrice: parseFloat(priceStr) || 0,
-          purchasePrice: parseFloat(priceStr) || 0,
-          mrp: parseFloat(priceStr) || 0,
+          sellingPrice: parseFloat(sellingPriceStr) || 0,
+          purchasePrice: parseFloat(costPriceStr) || 0,
+          mrp: parseFloat(sellingPriceStr) || 0,
           stockQty: stockStr ? parseInt(stockStr, 10) : 1, // Optional stock defaults to 1
+          gstPercent: gstStr && !isNaN(parseFloat(gstStr)) ? parseFloat(gstStr) : 5,
+          isGstIncluded,
           category: getVal('category') || 'General',
           department: getVal('department') || 'Womens',
         };
@@ -99,7 +105,7 @@ export const CSVImportModal: React.FC<CSVImportModalProps> = ({ open, onOpenChan
           <DialogTitle>Import Products via CSV</DialogTitle>
           <DialogDescription>
             Upload a CSV file to bulk add products. Required columns: <b>Product_Name</b>, <b>Price</b>. 
-            Optional columns: <b>Barcode</b>, <b>Stock</b>.
+            Optional columns: <b>Barcode</b>, <b>Stock</b>, <b>GST%</b>.
           </DialogDescription>
         </DialogHeader>
         

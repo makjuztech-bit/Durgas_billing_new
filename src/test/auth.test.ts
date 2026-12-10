@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { AUTH_TOKEN_KEY, AUTH_USER_KEY, getStoredToken, setStoredToken } from '@/lib/api';
+import { AUTH_TOKEN_KEY, AUTH_USER_KEY, getStoredToken, setStoredToken } from '@/contexts/AuthContext';
 import { UserRole } from '@/contexts/AuthContext';
 
 const rolePermissions: Record<UserRole, string[]> = {

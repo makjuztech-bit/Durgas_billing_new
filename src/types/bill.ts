@@ -1,10 +1,17 @@
 export interface BillItem {
+    id?: string;
     sareeId?: string;
     barcode: string;
     name: string;
     qty: number;
     sellingPrice: number;
+    originalPrice?: number;
+    isGstIncluded?: boolean;
     mrp?: number;
+    discountPercent?: number;
+    discountAmount?: number;
+    taxPercent?: number;
+    taxAmount?: number;
     total: number;
 }
 
@@ -18,7 +25,7 @@ export interface Bill {
     customerGst?: string;
     items: BillItem[];
     subtotal: number;
-    discountPercent: number;
+    discountPercent?: number;
     discountAmount: number;
     taxPercent?: number;
     taxAmount?: number;
@@ -26,8 +33,13 @@ export interface Bill {
     roundOff?: number;
     grandTotal: number;
     paymentMethod: string;
-    status: 'Paid' | 'Hold' | 'Due' | 'Cancelled';
-    dueAmount: number;
+    status: 'Paid' | 'Hold' | 'Due' | 'Cancelled' | string;
+    dueAmount?: number;
     date: string;
+    time?: string;
+    billType?: string;
+    termsAndConditions?: string;
+    enableRoundOff?: boolean;
     createdDate?: string;
 }
+

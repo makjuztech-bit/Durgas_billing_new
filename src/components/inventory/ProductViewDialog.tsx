@@ -69,7 +69,7 @@ export const ProductViewDialog: React.FC<ProductViewDialogProps> = ({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-4">
             <div>
               <p className="text-xs text-muted-foreground">Purchase Cost</p>
               <p className="font-medium text-sm font-mono">₹{product.purchasePrice?.toLocaleString('en-IN')}</p>
@@ -78,6 +78,15 @@ export const ProductViewDialog: React.FC<ProductViewDialogProps> = ({
               <p className="text-xs text-muted-foreground">Selling Price</p>
               <p className="font-bold text-sm font-mono text-primary">
                 ₹{product.sellingPrice?.toLocaleString('en-IN')}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">GST Rate</p>
+              <p className="font-semibold text-sm font-mono text-emerald-600">
+                {product.gstPercent !== undefined ? `${product.gstPercent}%` : '5%'}
+                <span className="text-xs font-normal text-muted-foreground ml-1">
+                  ({product.isGstIncluded ? 'Inclusive' : 'Exclusive'})
+                </span>
               </p>
             </div>
             <div>

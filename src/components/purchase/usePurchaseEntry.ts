@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { PurchaseItem, Saree, Supplier } from '@/types';
-import { API_URL } from '@/lib/config';
+import { useData } from '@/contexts/DataContext';
 
 export function usePurchaseEntry(sarees: Saree[], suppliers: Supplier[]) {
+  const { purchases, addPurchase, updatePurchase } = useData();
   const [items, setItems] = useState<PurchaseItem[]>([]);
   const [supplier, setSupplier] = useState('');
   const [billNo, setBillNo] = useState('');
@@ -72,26 +73,14 @@ export function usePurchaseEntry(sarees: Saree[], suppliers: Supplier[]) {
 
   const [paidAmount, setPaidAmount] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState('Cash');
-  const [purchaseHistory, setPurchaseHistory] = useState<any[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [historySearch, setHistorySearch] = useState('');
 
   const fetchHistory = async () => {
-    setIsRefreshing(true);
-    try {
-      const res = await fetch(`${API_URL}/purchases`);
-      const data = await res.json();
-      setPurchaseHistory(data);
-    } catch (error) {
-      toast.error('Failed to load purchase history');
-    } finally {
-      setIsRefreshing(false);
-    }
+    // History is now auto-synced via DataContext, so we don't need a separate fetch.
+    // Kept for signature compatibility.
+    setIsRefreshing(false);
   };
-
-  useEffect(() => {
-    fetchHistory();
-  }, []);
 
   const handleSavePurchase = async () => {
     if (items.length === 0 || !supplier || !billNo) {
@@ -101,7 +90,7 @@ export function usePurchaseEntry(sarees: Saree[], suppliers: Supplier[]) {
 
     const supplierObj = suppliers.find((s) => s.id === supplier);
 
-    const newPurchase = {
+    const newPurchase: any = {
       billNo,
       date: billDate,
       supplierId: supplier,
@@ -114,22 +103,12 @@ export function usePurchaseEntry(sarees: Saree[], suppliers: Supplier[]) {
     };
 
     try {
-      const res = await fetch(`${API_URL}/purchases`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newPurchase),
-      });
-
-      if (res.ok) {
-        toast.success('Purchase entry saved successfully!');
-        setItems([]);
-        setSupplier('');
-        setBillNo('');
-        setPaidAmount(0);
-        fetchHistory();
-      } else {
-        toast.error('Failed to save purchase');
-      }
+      await addPurchase(newPurchase);
+      toast.success('Purchase entry saved successfully!');
+      setItems([]);
+      setSupplier('');
+      setBillNo('');
+      setPaidAmount(0);
     } catch (error) {
       toast.error('Network error while saving');
     }
@@ -137,18 +116,8 @@ export function usePurchaseEntry(sarees: Saree[], suppliers: Supplier[]) {
 
   const handleUpdatePayment = async (purchaseId: string, amount: number, method: string) => {
     try {
-      const res = await fetch(`${API_URL}/purchases/${purchaseId}/payment`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount, method }),
-      });
-
-      if (res.ok) {
-        toast.success('Payment updated successfully');
-        fetchHistory();
-      } else {
-        toast.error('Failed to update payment');
-      }
+      await updatePurchase(purchaseId, { paidAmount: amount, paymentMethod: method });
+      toast.success('Payment updated successfully');
     } catch (error) {
       toast.error('Error updating payment');
     }
@@ -186,7 +155,7 @@ export function usePurchaseEntry(sarees: Saree[], suppliers: Supplier[]) {
     setPaidAmount,
     paymentMethod,
     setPaymentMethod,
-    purchaseHistory,
+    purchaseHistory: purchases,
     isRefreshing,
     historySearch,
     setHistorySearch,

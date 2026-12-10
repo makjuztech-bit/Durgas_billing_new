@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Printer, FileText, Receipt as ReceiptIcon } from 'lucide-react';
+import { Printer, FileText, Receipt as ReceiptIcon, MessageSquare } from 'lucide-react';
 import { useReactToPrint } from 'react-to-print';
 import {
   Dialog,
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { BillReceipt } from '@/components/billing/BillReceipt';
 import { Bill } from '@/types';
+import { formatBillReceiptForWhatsApp, sendViaWhatsApp } from '@/lib/whatsapp';
 
 interface BillReprintModalProps {
   open: boolean;
@@ -37,12 +38,20 @@ export const BillReprintModal: React.FC<BillReprintModalProps> = ({
             margin: 0 !important;
             padding: 0 !important;
             width: 80mm !important;
+            color: #000000 !important;
             -webkit-print-color-adjust: exact;
           }
           .print-thermal-receipt {
             margin: 0 !important;
             width: 76mm !important;
             max-width: 76mm !important;
+            color: #000000 !important;
+            font-weight: 600 !important;
+          }
+          .print-thermal-receipt,
+          .print-thermal-receipt * {
+            color: #000000 !important;
+            border-color: #000000 !important;
           }
         }
       `;
@@ -53,7 +62,12 @@ export const BillReprintModal: React.FC<BillReprintModalProps> = ({
         html, body {
           margin: 0 !important;
           padding: 0 !important;
+          color: #030712 !important;
           -webkit-print-color-adjust: exact;
+        }
+        .print-a4-invoice .text-gray-500,
+        .print-a4-invoice .text-gray-600 {
+          color: #1f2937 !important;
         }
       }
     `;
@@ -105,6 +119,34 @@ export const BillReprintModal: React.FC<BillReprintModalProps> = ({
               </Button>
             </div>
 
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5 border-emerald-600/30 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/30"
+              onClick={() => {
+                if (!bill) return;
+                let mobile = bill.customerMobile;
+                if (!mobile || mobile.replace(/\D/g, '').length < 10) {
+                  const inputMobile = window.prompt('Enter 10-digit WhatsApp mobile number:', '');
+                  if (!inputMobile || inputMobile.replace(/\D/g, '').length < 10) {
+                    toast.error('Valid 10-digit mobile number required');
+                    return;
+                  }
+                  mobile = inputMobile;
+                }
+                const text = formatBillReceiptForWhatsApp(bill as any, settings);
+                const sent = sendViaWhatsApp(mobile, text);
+                if (sent) {
+                  toast.success(`WhatsApp invoice opened for ${mobile}!`);
+                } else {
+                  toast.error('Failed to open WhatsApp');
+                }
+              }}
+            >
+              <MessageSquare className="h-4 w-4" />
+              WhatsApp Bill
+            </Button>
+
             <Button size="sm" className="bg-primary gap-1.5 shadow-sm" onClick={() => handlePrintAction()}>
               <Printer className="h-4 w-4" />
               Print Now
@@ -131,6 +173,9 @@ export const BillReprintModal: React.FC<BillReprintModalProps> = ({
               roundOff={bill.roundOff || 0}
               grandTotal={bill.grandTotal}
               date={bill.date}
+              time={bill.time}
+              billType={bill.billType}
+              termsAndConditions={bill.termsAndConditions || settings?.termsConditions || settings?.terms}
               paymentMethod={bill.paymentMethod || 'CASH'}
               settings={settings}
             />

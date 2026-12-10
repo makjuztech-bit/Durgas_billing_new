@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
-import { API_URL } from '@/lib/config';
+import { useData } from '@/contexts/DataContext';
 import { ReturnBill, ReturnCartItem, BillItem } from '@/components/returns/returnsTypes';
 
 export function useReturnsExchange() {
   const { user } = useAuth();
+  const { bills } = useData();
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [selectedBill, setSelectedBill] = useState<ReturnBill | null>(null);
@@ -18,12 +19,25 @@ export function useReturnsExchange() {
     if (!searchQuery) return;
     setIsSearching(true);
     try {
-      const res = await fetch(`${API_URL}/bills/search?query=${searchQuery}`);
-      const data = await res.json();
+      const lowerQuery = searchQuery.toLowerCase();
+      const foundBills = bills.filter(b => 
+        b.billNo.toLowerCase() === lowerQuery || 
+        b.customerMobile === searchQuery
+      );
 
-      if (data.length > 0) {
-        const bill = data[0];
-        setSelectedBill(bill);
+      if (foundBills.length > 0) {
+        const bill = foundBills[0];
+        const returnBill = {
+          ...bill,
+          customerName: bill.customerName || '',
+          customerMobile: bill.customerMobile || '',
+          grandTotal: bill.grandTotal || 0,
+          items: bill.items.map((item: any) => ({
+            ...item,
+            returnedQty: item.returnedQty || 0
+          }))
+        };
+        setSelectedBill(returnBill);
         setReturnItems(
           bill.items.map((item: BillItem) => ({
             ...item,
@@ -109,31 +123,38 @@ export function useReturnsExchange() {
 
     setProcessing(true);
     try {
-      const response = await fetch(`${API_URL}/returns`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          originalBillId: selectedBill?.id,
-          itemsToReturn: itemsToProcess.map((i) => ({
-            barcode: i.barcode,
-            qty: i.returnQty,
-            condition: i.condition,
-            refundAmount: i.sellingPrice * i.returnQty,
-          })),
-          totalRefundAmount: calculateRefund(),
-          refundMethod,
-          processedBy: user?.name,
-        }),
+      const { db } = await import('@/lib/firebase');
+      const { collection, addDoc, updateDoc, doc } = await import('firebase/firestore');
+
+      await addDoc(collection(db, 'Returns'), {
+        originalBillId: selectedBill?.id,
+        itemsToReturn: itemsToProcess.map((i) => ({
+          barcode: i.barcode,
+          qty: i.returnQty,
+          condition: i.condition,
+          refundAmount: i.sellingPrice * i.returnQty,
+        })),
+        totalRefundAmount: calculateRefund(),
+        refundMethod,
+        processedBy: user?.name,
+        createdAt: new Date().toISOString(),
       });
 
-      if (response.ok) {
-        toast.success('Return processed successfully');
-        setSelectedBill(null);
-        setReturnItems([]);
-        setSearchQuery('');
-      } else {
-        toast.error('Failed to process return');
+      if (selectedBill) {
+        const updatedItems = selectedBill.items.map(item => {
+           const returnedItem = itemsToProcess.find(i => i.barcode === item.barcode);
+           if (returnedItem) {
+             return { ...item, returnedQty: (item.returnedQty || 0) + returnedItem.returnQty };
+           }
+           return item;
+        });
+        await updateDoc(doc(db, 'Bills', selectedBill.id), { items: updatedItems });
       }
+
+      toast.success('Return processed successfully');
+      setSelectedBill(null);
+      setReturnItems([]);
+      setSearchQuery('');
     } catch (error) {
       toast.error('Error processing return');
     } finally {

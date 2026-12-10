@@ -22,10 +22,15 @@ import {
 import { toast } from 'sonner';
 
 import { useData } from '@/contexts/DataContext';
+import { Saree } from '@/types';
+
+
 
 const AdminCustomization: React.FC = () => {
     const { settings, updateSettings } = useData();
     const [localSettings, setLocalSettings] = useState<any>(null);
+    const [isCleaning, setIsCleaning] = useState(false);
+    const [cleanStatus, setCleanStatus] = useState<string>('');
 
     React.useEffect(() => {
         if (settings) {
@@ -37,6 +42,56 @@ const AdminCustomization: React.FC = () => {
         if (localSettings) {
             await updateSettings(localSettings);
             toast.success("Settings saved successfully!");
+        }
+    };
+
+    const handleCleanBarcodes = async () => {
+        setIsCleaning(true);
+        setCleanStatus('Initializing Firebase connection...');
+        
+        try {
+            const { db } = await import('@/lib/firebase');
+            const { collection, getDocs, doc, updateDoc } = await import('firebase/firestore');
+            
+            setCleanStatus('Fetching products from cloud directly...');
+            const productsRef = collection(db, 'Products');
+            const snapshot = await getDocs(productsRef);
+            
+            let fixedCount = 0;
+            const updates: Promise<void>[] = [];
+            
+            snapshot.forEach((document) => {
+                const data = document.data();
+                if (data.barcode && typeof data.barcode === 'string') {
+                    // Check if it has any ="..." pattern
+                    let cleanBarcode = data.barcode;
+                    
+                    // 1. Remove leading =" pattern
+                    cleanBarcode = cleanBarcode.replace(/^="/, '');
+                    
+                    // 2. Remove any remaining leading or trailing quotes
+                    cleanBarcode = cleanBarcode.replace(/^"+|"+$/g, '');
+
+                    if (cleanBarcode !== data.barcode) {
+                        const docRef = doc(db, 'Products', document.id);
+                        setCleanStatus(`Fixing ${data.name || 'Unknown'} (${cleanBarcode})...`);
+                        updates.push(updateDoc(docRef, { barcode: cleanBarcode }));
+                        fixedCount++;
+                    }
+                }
+            });
+            
+            setCleanStatus(`Waiting for ${updates.length} updates to save...`);
+            await Promise.all(updates);
+            
+            toast.success(`Cleaned ${fixedCount} corrupted barcodes directly in Cloud Firestore.`);
+            setCleanStatus(`Done. Fixed ${fixedCount} items.`);
+        } catch (err: any) {
+            console.error('Error cleaning barcodes:', err);
+            toast.error('Failed to clean barcodes. Check connection.');
+            setCleanStatus('Error occurred: ' + err.message);
+        } finally {
+            setIsCleaning(false);
         }
     };
 
@@ -183,6 +238,37 @@ const AdminCustomization: React.FC = () => {
                                     onChange={e => setLocalSettings({ ...localSettings, termsConditions: e.target.value })}
                                 />
                             </div>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                {/* Data Maintenance */}
+                <Card className="md:col-span-2 border-orange-200 bg-orange-50/30">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2 text-orange-700">
+                            Data Maintenance & Cleanup
+                        </CardTitle>
+                        <CardDescription>
+                            Run these scripts to fix corrupted data or perform system maintenance.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 border rounded-lg bg-background">
+                            <div>
+                                <h4 className="font-semibold text-sm">Fix Corrupted Barcodes</h4>
+                                <p className="text-xs text-muted-foreground mt-1">
+                                    Removes Excel formula formatting (="...") from barcodes in the database.
+                                </p>
+                                {cleanStatus && <p className="text-xs text-blue-600 mt-2 font-mono">{cleanStatus}</p>}
+                            </div>
+                            <Button 
+                                variant="outline" 
+                                className="border-orange-200 text-orange-700 hover:bg-orange-100 whitespace-nowrap"
+                                onClick={handleCleanBarcodes}
+                                disabled={isCleaning}
+                            >
+                                {isCleaning ? 'Cleaning...' : 'Clean Barcodes'}
+                            </Button>
                         </div>
                     </CardContent>
                 </Card>

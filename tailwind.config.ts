@@ -17,7 +17,7 @@ export default {
       fontFamily: {
         display: ['Playfair Display', 'serif'],
         sans: ['Inter', 'sans-serif'],
-        tamil: ['Noto Sans Tamil', 'Inter', 'sans-serif'],
+        tamil: ['Noto Sans Tamil', 'Latha', 'Vijaya', 'Tamil Sangam MN', 'InaiMathi', 'Arial Unicode MS', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",

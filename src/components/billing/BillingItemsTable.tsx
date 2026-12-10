@@ -28,9 +28,9 @@ export const BillingItemsTable: React.FC<BillingItemsTableProps> = ({
         <table className="w-full text-xs text-left">
           <thead className="bg-muted/40 text-muted-foreground uppercase text-[10px] sticky top-0">
             <tr>
-              <th className="p-2.5">Item</th>
-              <th className="p-2.5 text-right w-16">Qty</th>
+              <th className="p-2.5">Item Name (Editable)</th>
               <th className="p-2.5 text-right w-20">Rate (₹)</th>
+              <th className="p-2.5 text-right w-16">Qty</th>
               <th className="p-2.5 text-right w-16">Disc %</th>
               <th className="p-2.5 text-right w-16">GST %</th>
               <th className="p-2.5 text-right w-24">Net Total</th>
@@ -40,22 +40,45 @@ export const BillingItemsTable: React.FC<BillingItemsTableProps> = ({
           <tbody className="divide-y divide-border">
             {items.map((item, index) => (
               <tr key={item.id || index} className="hover:bg-muted/20 transition-colors">
-                <td className="p-2.5">
-                  <span className="font-semibold block">{item.name}</span>
+                <td className="p-2">
+                  <Input
+                    value={item.name}
+                    onChange={(e) => onUpdateItem(item.id || '', { name: e.target.value })}
+                    className="h-7 text-xs font-semibold px-2"
+                    placeholder="Item name"
+                  />
                   {item.barcode && (
-                    <span className="text-[10px] text-muted-foreground font-mono">{item.barcode}</span>
+                    <span className="text-[10px] text-muted-foreground font-mono block px-1 mt-0.5">
+                      Code: {item.barcode}
+                    </span>
                   )}
                 </td>
-                <td className="p-2.5 text-right">
+                <td className="p-2 text-right">
+                  <Input
+                    type="number"
+                    value={item.sellingPrice}
+                    min="0"
+                    onChange={(e) => onUpdateItem(item.id || '', { sellingPrice: Number(e.target.value) || 0 })}
+                    className="h-7 w-20 text-right text-xs p-1 font-mono font-semibold"
+                  />
+                  {item.isGstIncluded && (
+                    <span
+                      className="text-[10px] text-muted-foreground font-mono block mt-0.5"
+                      title="Original base rate before GST"
+                    >
+                      Base: ₹{(item.originalPrice !== undefined ? item.originalPrice : (item.taxPercent ? item.sellingPrice / (1 + item.taxPercent / 100) : item.sellingPrice)).toFixed(2)}
+                    </span>
+                  )}
+                </td>
+                <td className="p-2 text-right">
                   <Input
                     type="number"
                     value={item.qty}
                     min="1"
                     onChange={(e) => onUpdateItem(item.id || '', { qty: Number(e.target.value) || 1 })}
-                    className="h-6 w-14 text-right text-xs p-1"
+                    className="h-7 w-14 text-right text-xs p-1 font-mono"
                   />
                 </td>
-                <td className="p-2.5 text-right font-mono">₹{item.sellingPrice}</td>
                 <td className="p-2.5 text-right">
                   <Input
                     type="number"
@@ -73,6 +96,18 @@ export const BillingItemsTable: React.FC<BillingItemsTableProps> = ({
                     onChange={(e) => onUpdateItem(item.id || '', { taxPercent: Number(e.target.value) || 0 })}
                     className="h-6 w-14 text-right text-xs p-1"
                   />
+                  <button
+                    type="button"
+                    onClick={() => onUpdateItem(item.id || '', { isGstIncluded: !item.isGstIncluded })}
+                    title={item.isGstIncluded ? 'Price includes GST (Click to switch to extra)' : 'Price is exclusive (Click to switch to included)'}
+                    className={`text-[9px] px-1 py-0.5 rounded font-mono mt-0.5 block w-full text-center transition-colors ${
+                      item.isGstIncluded
+                        ? 'bg-primary/15 text-primary font-bold'
+                        : 'text-muted-foreground hover:bg-muted'
+                    }`}
+                  >
+                    {item.isGstIncluded ? 'Incl.' : 'Excl.'}
+                  </button>
                 </td>
                 <td className="p-2.5 text-right font-mono font-bold text-primary">
                   ₹{(item.total || 0).toFixed(2)}

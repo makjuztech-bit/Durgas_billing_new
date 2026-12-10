@@ -16,7 +16,7 @@ export function createQrSvg(code: string, size: number = 64): string {
       React.createElement(QRCodeSVG, {
         value: cleanCode,
         size: size,
-        level: 'H',
+        level: 'M',
         includeMargin: true,
       })
     );
@@ -81,20 +81,24 @@ export function createBarcodeSvg(
     JsBarcode(svgNode, cleanCode, {
       format: format,
       displayValue: false,
-      margin: 0,
-      marginLeft: 4,
-      marginRight: 4,
+      margin: 1,
+      marginLeft: 2,
+      marginRight: 2,
       marginTop: 0,
       marginBottom: 0,
       height: height,
-      width: Math.max(1.0, barWidth),
+      width: barWidth,
       background: '#ffffff',
       lineColor: '#000000',
       flat: true,
     });
-    const w = svgNode.getAttribute('width') || '120';
-    const h = svgNode.getAttribute('height') || String(height);
-    svgNode.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const wAttr = svgNode.getAttribute('width') || '120';
+    const hAttr = svgNode.getAttribute('height') || String(height);
+    const w = parseFloat(wAttr);
+    const h = parseFloat(hAttr);
+    if (!svgNode.hasAttribute('viewBox')) {
+      svgNode.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    }
     svgNode.removeAttribute('width');
     svgNode.removeAttribute('height');
     // Maintain strict aspect ratio to prevent optical distortion and bar width unevenness
@@ -109,20 +113,24 @@ export function createBarcodeSvg(
       JsBarcode(svgNode, code, {
         format: 'CODE128',
         displayValue: false,
-        margin: 0,
-        marginLeft: 4,
-        marginRight: 4,
+        margin: 1,
+        marginLeft: 2,
+        marginRight: 2,
         marginTop: 0,
         marginBottom: 0,
         height: height,
-        width: Math.max(1.0, barWidth),
+        width: barWidth,
         background: '#ffffff',
         lineColor: '#000000',
         flat: true,
       });
-      const w = svgNode.getAttribute('width') || '120';
-      const h = svgNode.getAttribute('height') || String(height);
-      svgNode.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      const wAttr = svgNode.getAttribute('width') || '120';
+      const hAttr = svgNode.getAttribute('height') || String(height);
+      const w = parseFloat(wAttr);
+      const h = parseFloat(hAttr);
+      if (!svgNode.hasAttribute('viewBox')) {
+        svgNode.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      }
       svgNode.removeAttribute('width');
       svgNode.removeAttribute('height');
       svgNode.setAttribute('preserveAspectRatio', 'xMidYMid meet');
@@ -187,8 +195,8 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
     barcodeBarWidth = 1.15,
     flapLeftWidthPct = 33,
     flapRightWidthPct = 33,
-    marginTopMm = 0.8,
-    marginBottomMm = 0.8,
+    marginTopMm = 1.6,
+    marginBottomMm = 0.2,
     marginLeftMm = 1.0,
     marginRightMm = 1.0,
     offsetXmm = 0,
@@ -216,17 +224,17 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
 
   if (barcodes.length === 0) return;
 
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) {
-    alert('Please allow popups in your browser to print barcode labels.');
-    return;
-  }
+  let occupiedHeightMm = marginTopMm + marginBottomMm;
+  // Item name / price row takes about 2.2mm
+  if (showProductName || showPrice) occupiedHeightMm += 2.2;
+  // Barcode text takes about 1.5mm
+  if (showBarcodeText) occupiedHeightMm += 1.5;
+  // Add a tiny 0.3mm buffer
+  occupiedHeightMm += 0.3;
 
   // Calculate dynamic barcode container height:
-  // For 80x12mm dumbbell labels (<= 16mm height), calculate height strictly between top/bottom margins
-  // Leaving safe room for item row (2.2mm) and barcode number (1.5mm)
   const barcodeBoxHeightMm = labelHeightMm <= 16
-    ? Math.max(4.8, Math.min(5.5, labelHeightMm - (marginTopMm + marginBottomMm + 4.2)))
+    ? Math.max(4.8, Math.min(12.0, labelHeightMm - occupiedHeightMm))
     : Math.max(6.0, Math.min(26.0, (labelHeightMm - 8.0) * 0.75));
 
   const renderLabelHtml = (code: string) => {
@@ -245,7 +253,6 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
           <img src="${LOGO_EMBLEM_BASE64}" class="logo-img" alt="Logo" />
           <div class="flap-store">DURGAS</div>
         ` : ''}
-        <div class="flap-details">W: ${weightVal} &bull; ${karatVal}</div>
       </div>
     `;
 
@@ -301,14 +308,19 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
     }
   }
 
-  const orientationKeyword = (isThermal && printOrientation !== 'auto')
-    ? (isRotated90or270 ? ' portrait' : ` ${printOrientation}`)
+  // For thermal dumbbell labels (width > height), force landscape orientation
+  // so the browser print engine maps the label correctly to the printer feed.
+  const resolvedOrientation = (isThermal && printOrientation === 'auto')
+    ? (printPageWidthMm > printPageHeightMm ? 'landscape' : 'portrait')
+    : printOrientation;
+  const orientationKeyword = isThermal
+    ? (isRotated90or270 ? ' portrait' : ` ${resolvedOrientation}`)
     : '';
   const pageSizeCss = isThermal
     ? `${printPageWidthMm}mm ${printPageHeightMm}mm${orientationKeyword}`
     : 'A4 portrait';
 
-  printWindow.document.write(`
+  const htmlContent = `
     <!DOCTYPE html>
     <html>
       <head>
@@ -330,136 +342,22 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             print-color-adjust: exact !important;
           }
           html {
-            background: #ffffff;
-            margin: 0;
-            padding: 0;
-            width: 100%;
+            width: ${isThermal ? `${printPageWidthMm}mm` : '100%'} !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            overflow: hidden !important;
           }
           body {
-            background: #ffffff;
-            color: #000000;
-            margin: 0;
-            padding: 0;
+            width: ${isThermal ? `${printPageWidthMm}mm` : '100%'} !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            overflow: hidden !important;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-          }
-
-          @media screen {
-            body {
-              background: #f1f5f9;
-              padding: 20px;
-            }
-            .no-print-bar {
-              max-width: 650px;
-              margin: 0 auto 20px auto;
-              background: #ffffff;
-              border: 1px solid #cbd5e1;
-              border-radius: 8px;
-              padding: 12px 18px;
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-              box-shadow: 0 2px 6px rgba(0,0,0,0.08);
-            }
-            .no-print-bar .title {
-              font-size: 13px;
-              font-weight: 800;
-              color: #065f3d;
-            }
-            .no-print-bar .hint {
-              font-size: 11px;
-              color: #475569;
-              margin-top: 3px;
-            }
-            .no-print-bar button {
-              background: #065f3d;
-              color: white;
-              border: none;
-              padding: 8px 18px;
-              border-radius: 6px;
-              font-size: 13px;
-              font-weight: 700;
-              cursor: pointer;
-            }
-            .no-print-bar button:hover {
-              background: #04432b;
-            }
-            .sheet-page {
-              background: #ffffff;
-              margin: 0 auto 20px auto;
-              box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            }
-            .thermal-label-page {
-              width: ${printPageWidthMm}mm;
-              height: ${printPageHeightMm}mm;
-              margin: 0 auto 12px auto;
-              background: #ffffff;
-              box-shadow: 0 1px 6px rgba(0,0,0,0.15);
-              position: relative;
-              overflow: hidden;
-            }
-          }
-
-          @media print {
-            @page {
-              size: ${pageSizeCss};
-              margin: 0mm !important;
-            }
-            html {
-              width: ${isThermal ? `${printPageWidthMm}mm` : '100%'} !important;
-              height: ${isThermal ? `${printPageHeightMm}mm` : 'auto'} !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              background: #ffffff !important;
-              overflow: hidden !important;
-            }
-            body {
-              width: ${isThermal ? `${printPageWidthMm}mm` : '100%'} !important;
-              height: ${isThermal ? `${printPageHeightMm}mm` : 'auto'} !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              background: #ffffff !important;
-              color: #000000 !important;
-              overflow: hidden !important;
-            }
-            .no-print, .no-print-bar {
-              display: none !important;
-              visibility: hidden !important;
-              height: 0 !important;
-              width: 0 !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              border: none !important;
-            }
-            .sheet-page {
-              box-shadow: none !important;
-              margin: 0 !important;
-              padding: ${isThermal ? 0 : '6mm'} !important;
-            }
-            .thermal-label-page {
-              width: ${printPageWidthMm}mm !important;
-              height: ${printPageHeightMm}mm !important;
-              min-width: ${printPageWidthMm}mm !important;
-              max-width: ${printPageWidthMm}mm !important;
-              min-height: ${printPageHeightMm}mm !important;
-              max-height: ${printPageHeightMm}mm !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              box-shadow: none !important;
-              page-break-after: always !important;
-              break-after: page !important;
-              page-break-inside: avoid !important;
-              break-inside: avoid !important;
-              overflow: hidden !important;
-              display: flex !important;
-              align-items: center !important;
-              justify-content: center !important;
-              position: relative !important;
-            }
-            .thermal-label-page:last-child,
-            .thermal-label-page:last-of-type {
-              page-break-after: auto !important;
-              break-after: auto !important;
-            }
           }
 
           .sheet-page {
@@ -467,7 +365,7 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             height: 297mm;
             page-break-after: always;
             break-after: page;
-            padding: 6mm;
+            padding: ${isThermal ? 0 : '6mm'};
             display: flex;
             justify-content: center;
             align-items: flex-start;
@@ -487,25 +385,26 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
           }
 
           .thermal-label-page {
-            width: ${printPageWidthMm}mm;
-            height: ${printPageHeightMm}mm;
-            min-width: ${printPageWidthMm}mm;
-            max-width: ${printPageWidthMm}mm;
-            min-height: ${printPageHeightMm}mm;
-            max-height: ${printPageHeightMm}mm;
-            page-break-after: always;
-            break-after: page;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-            padding: 0;
-            box-sizing: border-box;
-            position: relative;
+            width: ${printPageWidthMm}mm !important;
+            height: ${printPageHeightMm}mm !important;
+            min-width: ${printPageWidthMm}mm !important;
+            max-width: ${printPageWidthMm}mm !important;
+            min-height: ${printPageHeightMm}mm !important;
+            max-height: ${printPageHeightMm}mm !important;
+            page-break-after: always !important;
+            break-after: page !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+            display: flex !important;
+            align-items: stretch !important;
+            justify-content: center !important;
+            overflow: hidden !important;
+            padding: 0 !important;
+            box-sizing: border-box !important;
           }
           .thermal-label-page:last-child {
-            page-break-after: auto;
-            break-after: auto;
+            page-break-after: auto !important;
+            break-after: auto !important;
           }
 
           /* Dumbbell Card Layout */
@@ -518,24 +417,17 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             max-height: ${labelHeightMm}mm;
             display: flex;
             flex-direction: row;
-            align-items: center;
-            justify-content: space-between;
+            align-items: stretch;
+            justify-content: flex-start;
             box-sizing: border-box;
             overflow: hidden;
             background: #ffffff;
             color: #000000;
-            border: ${isThermal ? 'none' : '1px solid #cbd5e1'};
+            border: none;
             padding: 0;
             flex-shrink: 0;
-            transform: ${effectiveRotation !== 0 ? `rotate(${effectiveRotation}deg) translate(${offsetXmm}mm, ${offsetYmm}mm)` : `translate(${offsetXmm}mm, ${offsetYmm}mm)`};
-            transform-origin: center center;
-          }
-
-          .thermal-label-page .label-card {
-            position: absolute;
-            left: 50%;
-            top: 50%;
-            transform: translate(-50%, -50%) ${effectiveRotation !== 0 ? `rotate(${effectiveRotation}deg)` : ''} translate(${offsetXmm}mm, ${offsetYmm}mm);
+            margin: 0 auto;
+            ${effectiveRotation !== 0 ? `transform: rotate(${effectiveRotation}deg) translate(${offsetXmm}mm, ${offsetYmm}mm);` : (offsetXmm !== 0 || offsetYmm !== 0) ? `transform: translate(${offsetXmm}mm, ${offsetYmm}mm);` : ''}
             transform-origin: center center;
           }
 
@@ -558,7 +450,7 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             box-sizing: border-box;
             overflow: hidden;
             flex-shrink: 0;
-            border-right: ${isThermal ? 'none' : '1px dashed #cbd5e1'};
+            border-right: none;
           }
 
           .flap-middle {
@@ -584,7 +476,7 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             box-sizing: border-box;
             overflow: hidden;
             flex-shrink: 0;
-            border-left: ${isThermal ? 'none' : '1px dashed #cbd5e1'};
+            border-left: none;
           }
 
           /* Left Flap Elements */
@@ -603,7 +495,7 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             line-height: 1.1;
             font-weight: 900;
             margin: 0.1mm 0 0.2mm 0;
-            color: #065f3d;
+            color: #000000;
             letter-spacing: 0.6px;
             white-space: nowrap;
             overflow: hidden;
@@ -617,7 +509,7 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             line-height: 1.1;
             font-weight: 700;
             margin: 0.1mm 0 0 0;
-            color: #1e293b;
+            color: #000000;
             letter-spacing: 0.1px;
             white-space: nowrap;
             overflow: hidden;
@@ -653,7 +545,7 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             max-width: 55%;
             min-width: 0;
             text-align: left;
-            color: #1e293b;
+            color: #000000;
             flex: 1 1 auto;
           }
           .flap-price {
@@ -687,6 +579,13 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             max-height: ${barcodeBoxHeightMm}mm !important;
             display: block !important;
             shape-rendering: crispEdges !important;
+            image-rendering: pixelated !important;
+            -webkit-image-rendering: pixelated !important;
+          }
+          .barcode-box svg rect,
+          .barcode-box svg path {
+            shape-rendering: crispEdges !important;
+            vector-effect: non-scaling-stroke !important;
           }
           .barcode-box.qr-box svg {
             width: ${barcodeBoxHeightMm}mm !important;
@@ -704,7 +603,7 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
             margin: 0.1mm 0 0 0;
             letter-spacing: 0.5px;
             text-align: center;
-            color: #0f172a;
+            color: #000000;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -716,27 +615,44 @@ export function printBarcodeLabels(options: BarcodePrintOptions): void {
         </style>
       </head>
       <body>
-        <div class="no-print no-print-bar">
-          <div>
-            <div class="title">🏷️ Print Preview: ${storeName} (TVS LP 46 Neo)</div>
-            <div class="hint">
-              <strong>Printer:</strong> TVS LP 46 Neo (203 DPI) • Paper: <strong>${printPageWidthMm}×${printPageHeightMm}mm (${printOrientation})</strong> • Start Origin: <strong>X: ${offsetXmm >= 0 ? '+' : ''}${offsetXmm}mm, Y: ${offsetYmm >= 0 ? '+' : ''}${offsetYmm}mm</strong> • Flaps: <strong>${invertFlaps ? 'Swapped (Barcode Left)' : 'Standard (Store Left)'}</strong>${flipBackFlap180 ? ' • Fold 180° Invert' : ''}${effectiveRotation !== 0 ? ` • Rotation: <strong>${effectiveRotation}°${effectiveRotation === 90 ? ' (Vertical Feed)' : ''}</strong>` : ''} • Margins: <strong>Top/Bottom ${marginTopMm}mm, Sides ${marginLeftMm}mm</strong> • Scale: <strong>100% (Actual Size)</strong>
-            </div>
-          </div>
-          <button onclick="window.print()">Print Labels Now</button>
-        </div>
         ${bodyHtml}
-        <script>
-          window.onload = function() {
-            setTimeout(function() {
-              window.print();
-            }, 300);
-          };
-        </script>
       </body>
     </html>
-  `);
-  printWindow.document.close();
+  `;
+
+  // Use a hidden iframe for printing to avoid opening new windows
+  // which can crash Electron on Linux/Wayland
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = 'none';
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentWindow?.document;
+  if (doc) {
+    doc.open();
+    doc.write(htmlContent);
+    doc.close();
+
+    // Wait for fonts and images to load before printing
+    setTimeout(() => {
+      if (iframe.contentWindow) {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+        
+        // Clean up iframe after print dialog is closed
+        // Use a longer timeout to ensure print dialog has detached
+        setTimeout(() => {
+          if (document.body.contains(iframe)) {
+            document.body.removeChild(iframe);
+          }
+        }, 5000);
+      }
+    }, 500);
+  }
 }
 
 /**
@@ -1000,13 +916,13 @@ function drawSingleThermalVector(doc: jsPDF, params: VectorDrawParams): void {
       }
       doc.setFont('times', 'bold');
       doc.setFontSize(5.5);
-      doc.setTextColor(6, 95, 61);
+      doc.setTextColor(0, 0, 0);
       doc.text('DURGAS', flapCenterX, totalOffsetY + marginTopMm + 4.5, { align: 'center' });
     }
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(3.6);
-    doc.setTextColor(30, 41, 59);
+    doc.setTextColor(0, 0, 0);
     doc.text(fitText(`W: ${weightVal} • ${karatVal}`, flapW - (marginLeftMm + marginRightMm)), flapCenterX, totalOffsetY + marginTopMm + 6.8, { align: 'center' });
   };
 
@@ -1014,7 +930,7 @@ function drawSingleThermalVector(doc: jsPDF, params: VectorDrawParams): void {
     const flapCenterX = flapX + flapW / 2;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(3.6);
-    doc.setTextColor(51, 65, 85);
+    doc.setTextColor(0, 0, 0);
     doc.text(fitText(itemName, flapW * 0.52), flapX + marginLeftMm, totalOffsetY + marginTopMm + 1.8);
 
     doc.setFontSize(4.8);
@@ -1053,9 +969,9 @@ function drawSingleThermalVector(doc: jsPDF, params: VectorDrawParams): void {
         JsBarcode(canvas, cleanCode, {
           format: isEan ? 'EAN13' : 'CODE128',
           displayValue: false,
-          margin: 8,
+          margin: 10,
           height: 120,
-          width: 2.5,
+          width: 3.0,
           background: '#ffffff',
           lineColor: '#000000',
         });
@@ -1076,9 +992,9 @@ function drawSingleThermalVector(doc: jsPDF, params: VectorDrawParams): void {
           JsBarcode(canvas, code, {
             format: 'CODE128',
             displayValue: false,
-            margin: 8,
+            margin: 10,
             height: 120,
-            width: 2.5,
+            width: 3.0,
             background: '#ffffff',
             lineColor: '#000000',
           });
@@ -1103,7 +1019,7 @@ function drawSingleThermalVector(doc: jsPDF, params: VectorDrawParams): void {
     if (showBarcodeText) {
       doc.setFont('courier', 'bold');
       doc.setFontSize(3.6);
-      doc.setTextColor(15, 23, 42);
+      doc.setTextColor(0, 0, 0);
       const codeY = heightMm <= 16 ? totalOffsetY + marginTopMm + 2.1 + barcodeH + 1.4 : barcodeY + barcodeH + 3.0;
       doc.text(fitText(code, flapW - (marginLeftMm + marginRightMm)), flapCenterX, codeY, { align: 'center' });
     }

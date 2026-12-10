@@ -4,7 +4,9 @@ import {
     Printer,
     Database,
     Lock,
-    Globe
+    Globe,
+    Upload,
+    RotateCcw
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -14,6 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useData } from '@/contexts/DataContext';
 import { toast } from 'sonner';
+import { DEFAULT_LOGO } from '@/assets/defaultLogo';
 
 const Settings: React.FC = () => {
     const { settings, updateSettings } = useData();
@@ -29,6 +32,27 @@ const Settings: React.FC = () => {
         if (localSettings) {
             await updateSettings(localSettings);
         }
+    };
+
+    const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+            toast.error('Image size must be less than 2MB');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const base64 = event.target?.result as string;
+            setLocalSettings((prev: any) => ({ ...prev, logoUrl: base64 }));
+            toast.success('Logo selected (click Save Changes to apply)');
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const handleResetLogo = () => {
+        setLocalSettings((prev: any) => ({ ...prev, logoUrl: DEFAULT_LOGO }));
+        toast.info('Logo reset to default (click Save Changes to apply)');
     };
 
     if (!localSettings) return <div className="p-8 text-center text-muted-foreground italic">Loading settings...</div>;
@@ -57,7 +81,47 @@ const Settings: React.FC = () => {
                             </CardTitle>
                             <CardDescription>This information will appear on invoices.</CardDescription>
                         </CardHeader>
-                        <CardContent className="space-y-4">
+                        <CardContent className="space-y-6">
+                            {/* Logo Configuration */}
+                            <div className="flex flex-col sm:flex-row items-center gap-6 p-4 rounded-xl border bg-muted/20">
+                                <div className="h-20 w-20 shrink-0 rounded-xl border bg-white p-1 shadow-sm flex items-center justify-center overflow-hidden">
+                                    <img
+                                        src={localSettings.logoUrl && !localSettings.logoUrl.startsWith('/') && !localSettings.logoUrl.startsWith('.') && localSettings.logoUrl !== DEFAULT_LOGO ? localSettings.logoUrl : DEFAULT_LOGO}
+                                        alt="Shop Logo"
+                                        className="h-full w-full object-contain"
+                                    />
+                                </div>
+                                <div className="flex-1 space-y-1 text-center sm:text-left">
+                                    <h4 className="font-semibold text-sm">Invoice Brand Logo</h4>
+                                    <p className="text-xs text-muted-foreground">
+                                        This logo will appear on all printed invoices (A4 & Thermal). PNG or JPEG under 2MB.
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-2 pt-2 justify-center sm:justify-start">
+                                        <Label htmlFor="logo-upload" className="cursor-pointer">
+                                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90">
+                                                <Upload className="h-3.5 w-3.5" /> Change Logo
+                                            </div>
+                                            <input
+                                                id="logo-upload"
+                                                type="file"
+                                                accept="image/*"
+                                                className="hidden"
+                                                onChange={handleLogoUpload}
+                                            />
+                                        </Label>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-8 text-xs gap-1.5"
+                                            onClick={handleResetLogo}
+                                        >
+                                            <RotateCcw className="h-3.5 w-3.5" /> Reset to Default
+                                        </Button>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label>Shop Name (English)</Label>
@@ -68,10 +132,11 @@ const Settings: React.FC = () => {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label>Shop Name (தமிழ்)</Label>
+                                    <Label className="font-tamil">Shop Name (தமிழ்)</Label>
                                     <Input
                                         value={localSettings.shopNameTamil || ''}
                                         placeholder="துர்காஸ்"
+                                        className="font-tamil"
                                         onChange={e => setLocalSettings({ ...localSettings, shopNameTamil: e.target.value })}
                                     />
                                 </div>
@@ -124,10 +189,11 @@ const Settings: React.FC = () => {
                                     />
                                 </div>
                                 <div className="space-y-2 md:col-span-2">
-                                    <Label>Address (தமிழ்)</Label>
+                                    <Label className="font-tamil">Address (தமிழ்)</Label>
                                     <Input
                                         value={localSettings.addressTamil || ''}
-                                        placeholder="நெ. 1A, திருக்கச்சநம்பி தெரு, (அண்ணா தியேட்டர் அருகில் - எதிர் தெருவில்), காஞ்சிபுரம் - 631 501."
+                                        placeholder="69B, விளக்கடி கோவில் தெரு, 2-வது மாடி, ரங்கசாமி குளம் அருகில், காஞ்சிபுரம்."
+                                        className="font-tamil"
                                         onChange={e => setLocalSettings({ ...localSettings, addressTamil: e.target.value })}
                                     />
                                 </div>
@@ -194,10 +260,26 @@ const Settings: React.FC = () => {
                                     <Label>Bill Prefix</Label>
                                     <Input
                                         value={localSettings.billPrefix || ''}
+                                        placeholder="DJ -"
                                         onChange={e => setLocalSettings({ ...localSettings, billPrefix: e.target.value })}
                                     />
                                 </div>
                             </div>
+
+                            <div className="space-y-2 pt-2 border-t">
+                                <Label className="text-sm font-semibold">Store Terms & Conditions (Exchange Policy)</Label>
+                                <p className="text-xs text-muted-foreground">
+                                    These terms will be printed at the bottom of all invoices (A4 & Thermal receipts). Enter one term per line.
+                                </p>
+                                <textarea
+                                    rows={5}
+                                    value={localSettings.termsConditions || localSettings.terms || ''}
+                                    placeholder={`1. Gold purity & authenticity guaranteed with 916 Hallmark standards.\n2. Goods once sold can only be exchanged within 7 days with original receipt.\n3. No cash refunds will be provided under any circumstances.\n4. Altered, broken, or customized ornaments are not eligible for standard exchange.`}
+                                    onChange={e => setLocalSettings({ ...localSettings, termsConditions: e.target.value, terms: e.target.value })}
+                                    className="w-full rounded-md border border-input bg-background p-3 text-xs font-mono leading-relaxed focus:outline-hidden focus:ring-1 focus:ring-ring"
+                                />
+                            </div>
+
                             <Button onClick={handleSave}>Save Preferences</Button>
                         </CardContent>
                     </Card>

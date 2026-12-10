@@ -11,9 +11,12 @@ import { CustomerTable } from '@/components/customers/CustomerTable';
 import { CustomerFormDialog } from '@/components/customers/CustomerFormDialog';
 import { CustomerStatsCards } from '@/components/customers/CustomerStatsCards';
 import { useCustomerService } from '@/components/customers/useCustomerService';
+import { useData } from '@/contexts/DataContext';
+import { sendViaWhatsApp } from '@/lib/whatsapp';
 
 const CustomerManagement: React.FC = () => {
   const navigate = useNavigate();
+  const { settings } = useData();
   const [searchTerm, setSearchTerm] = useState('');
   const {
     customers,
@@ -27,9 +30,19 @@ const CustomerManagement: React.FC = () => {
     handleEdit,
   } = useCustomerService();
 
-
-  const handleSendOffer = (mobile: string) => {
-    toast.success(`Offer sent to ${mobile} via WhatsApp`);
+  const handleSendOffer = (mobile: string, name?: string) => {
+    if (!mobile || mobile.replace(/\D/g, '').length < 10) {
+      toast.error('Customer does not have a valid 10-digit mobile number');
+      return;
+    }
+    const storeName = settings?.storeName || 'DURGAS GOLD COVERING & TEXTILES';
+    const text = `Vanakkam ${name || 'Valued Customer'}! ✨ Special exclusive festive offers and new arrivals have just arrived at *${storeName}*. Visit our showroom today or reply here for more details!\n\n📍 ${settings?.address || ''}\n📞 ${settings?.phone || ''}`;
+    const sent = sendViaWhatsApp(mobile, text);
+    if (sent) {
+      toast.success(`WhatsApp offer opened for ${mobile}`);
+    } else {
+      toast.error('Failed to open WhatsApp');
+    }
   };
 
   const handlePayment = (name: string) => {

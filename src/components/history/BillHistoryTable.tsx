@@ -8,6 +8,7 @@ import {
   FileText,
   CreditCard,
   MoreHorizontal,
+  Pencil,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -46,9 +47,10 @@ export interface DisplayBillItem {
 interface BillHistoryTableProps {
   bills: DisplayBillItem[];
   onReprint: (rawBill: Bill, paperType: 'thermal' | 'a4') => void;
-  onWhatsApp: (billNo: string, mobile: string) => void;
+  onWhatsApp: (billNo: string, mobile: string, rawBill?: Bill) => void;
   onDownload: (billNo: string) => void;
   onDelete: (billNo: string) => void;
+  onEdit?: (rawBill: Bill) => void;
 }
 
 export const BillHistoryTable: React.FC<BillHistoryTableProps> = ({
@@ -57,6 +59,7 @@ export const BillHistoryTable: React.FC<BillHistoryTableProps> = ({
   onWhatsApp,
   onDownload,
   onDelete,
+  onEdit,
 }) => {
   return (
     <div className="overflow-x-auto rounded-lg border border-border/70">
@@ -150,9 +153,18 @@ export const BillHistoryTable: React.FC<BillHistoryTableProps> = ({
                         <FileText className="h-4 w-4 text-primary" />
                         Print Standard A4
                       </DropdownMenuItem>
+                      {onEdit && (
+                        <DropdownMenuItem
+                          onClick={() => onEdit(b.rawBill)}
+                          className="gap-2 text-primary font-medium focus:text-primary"
+                        >
+                          <Pencil className="h-4 w-4" />
+                          Edit / Change Bill
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
-                        onClick={() => onWhatsApp(b.billNo, b.mobile)}
+                        onClick={() => onWhatsApp(b.billNo, b.mobile, b.rawBill)}
                         className="gap-2 text-emerald-600 focus:text-emerald-700"
                       >
                         <MessageSquare className="h-4 w-4" />

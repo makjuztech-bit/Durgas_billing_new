@@ -9,7 +9,8 @@ import { QuickRestockModal } from '@/components/inventory/QuickRestockModal';
 import { A4BarcodePrintDialog } from '@/components/inventory/A4BarcodePrintDialog';
 import { CSVImportModal } from '@/components/inventory/CSVImportModal';
 import { unparseCSV } from '@/lib/csv';
-import { API_URL } from '@/lib/config';
+import { db } from '@/lib/firebase';
+import { collection, doc, writeBatch } from 'firebase/firestore';
 import { toast } from 'sonner';
 
 const Inventory: React.FC = () => {
@@ -53,7 +54,7 @@ const Inventory: React.FC = () => {
       }
 
       return matchesSearch && matchesStock;
-    });
+    }).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   }, [sarees, searchTerm, stockFilter]);
 
   // Handlers
@@ -89,12 +90,16 @@ const Inventory: React.FC = () => {
     // Format for export
     const exportData = filteredProducts.map(p => ({
       Product_Name: p.name,
-      // Prefix with ="" to force Excel to treat it as string and prevent dropping leading zeros/scientific notation
-      Barcode: p.barcode ? `="${p.barcode}"` : '',
-      Price: p.sellingPrice || 0,
+      // Export raw barcode. If Excel drops leading zeros, users should format the column as Text during CSV import.
+      Barcode: p.barcode || '',
+      Cost_Price: p.purchasePrice || 0,
+      Selling_Price: p.sellingPrice || 0,
+      GST_Percent: p.gstPercent !== undefined ? p.gstPercent : 5,
+      GST_Type: p.isGstIncluded ? 'Inclusive' : 'Exclusive',
       Stock: p.stockQty !== undefined ? p.stockQty : 1,
       Category: p.category || '',
-      Department: p.department || ''
+      Department: p.department || '',
+      Rack_Location: p.rackLocation || '',
     }));
 
     const csv = unparseCSV(exportData);
@@ -110,26 +115,24 @@ const Inventory: React.FC = () => {
 
   const handleImportCSV = async (products: any[]) => {
     try {
-      const response = await fetch(`${API_URL}/products/import`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ products })
-      });
+      const batch = writeBatch(db);
+      const collectionRef = collection(db, 'Products');
+      let count = 0;
       
-      if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err.message || 'Import failed');
+      for (const p of products) {
+        const docRef = doc(collectionRef);
+        batch.set(docRef, p);
+        count++;
       }
       
-      const result = await response.json();
-      toast.success(result.message || 'Import successful!');
+      await batch.commit();
       
-      // Reload products if we had a function, or just trigger a reload
+      toast.success(`Imported ${count} products successfully!`);
+      
+      // Reload products
       window.location.reload(); 
     } catch (error: any) {
-      toast.error(`Import API Error: ${error.message}`);
+      toast.error(`Import Error: ${error.message}`);
     }
   };
 

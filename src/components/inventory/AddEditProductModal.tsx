@@ -38,6 +38,8 @@ export const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
     sellingPrice: 0,
     mrp: 0,
     stockQty: 1,
+    gstPercent: 5,
+    isGstIncluded: false,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -52,7 +54,9 @@ export const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
         purchasePrice: initialData.purchasePrice || 0,
         sellingPrice: initialData.sellingPrice || 0,
         mrp: initialData.mrp || 0,
-        stockQty: initialData.stockQty || 1,
+        stockQty: initialData.stockQty !== undefined ? initialData.stockQty : 1,
+        gstPercent: initialData.gstPercent !== undefined ? initialData.gstPercent : 5,
+        isGstIncluded: initialData.isGstIncluded !== undefined ? initialData.isGstIncluded : false,
       });
     } else {
       const autoCode = `SK-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -66,6 +70,8 @@ export const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
         sellingPrice: 0,
         mrp: 0,
         stockQty: 1,
+        gstPercent: 5,
+        isGstIncluded: false,
       });
     }
   }, [initialData, open]);
@@ -94,6 +100,8 @@ export const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
         sellingPrice: Number(formData.sellingPrice) || 0,
         mrp: Number(formData.mrp) || Number(formData.sellingPrice) || 0,
         stockQty: Number(formData.stockQty) || 0,
+        gstPercent: formData.gstPercent !== undefined && !isNaN(Number(formData.gstPercent)) ? Number(formData.gstPercent) : 5,
+        isGstIncluded: Boolean(formData.isGstIncluded),
         category: 'General',
       });
       onOpenChange(false);
@@ -178,6 +186,80 @@ export const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
                 placeholder="0.00"
                 className="h-8 text-xs mt-1"
               />
+            </div>
+          </div>
+
+          {/* GST % Field with Quick Selection Presets & Inclusive/Exclusive Toggle */}
+          <div className="bg-muted/15 p-2.5 rounded-md border border-border/60 space-y-2.5">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <Label className="text-xs font-semibold text-primary">GST Rate (%)</Label>
+                <span className="text-[10px] text-muted-foreground">Auto-applies when item is added to bill</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  value={formData.gstPercent !== undefined ? formData.gstPercent : 5}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, gstPercent: Number(e.target.value) }))}
+                  placeholder="5"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  className="h-8 text-xs font-bold w-20 font-mono border-primary/40 focus:border-primary"
+                />
+                <div className="flex items-center gap-1 flex-wrap">
+                  {[0, 3, 5, 12, 18, 28].map((rate) => (
+                    <button
+                      key={rate}
+                      type="button"
+                      onClick={() => setFormData((prev) => ({ ...prev, gstPercent: rate }))}
+                      className={`px-2 py-1 text-[11px] rounded border font-medium transition-colors ${
+                        formData.gstPercent === rate
+                          ? 'bg-primary text-primary-foreground border-primary font-bold shadow-xs'
+                          : 'bg-background hover:bg-muted text-muted-foreground border-border/80'
+                      }`}
+                    >
+                      {rate}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* GST Calculation Type (Inclusive vs Exclusive) */}
+            <div className="pt-2 border-t border-border/40 flex items-center justify-between gap-2">
+              <div>
+                <Label className="text-xs font-semibold">Price includes GST?</Label>
+                <p className="text-[10px] text-muted-foreground">
+                  {formData.isGstIncluded
+                    ? 'Price already has GST included (Base rate reduced on bill)'
+                    : 'GST is extra and will be added on top of price'}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 bg-muted/60 p-0.5 rounded border border-border shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setFormData((prev) => ({ ...prev, isGstIncluded: false }))}
+                  className={`px-2 py-1 text-[11px] rounded transition-colors ${
+                    !formData.isGstIncluded
+                      ? 'bg-background text-foreground shadow-xs font-bold'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Extra (+GST)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormData((prev) => ({ ...prev, isGstIncluded: true }))}
+                  className={`px-2 py-1 text-[11px] rounded transition-colors ${
+                    formData.isGstIncluded
+                      ? 'bg-primary text-primary-foreground shadow-xs font-bold'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Included
+                </button>
+              </div>
             </div>
           </div>
 

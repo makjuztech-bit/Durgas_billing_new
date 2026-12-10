@@ -36,27 +36,35 @@ const HoldBill: React.FC = () => {
 
     const handleResume = (id: string, originalBill: any) => {
         const draft = {
+            billNo: originalBill.billNo,
+            billDate: originalBill.date,
+            billTime: originalBill.time,
+            billType: originalBill.billType,
+            termsAndConditions: originalBill.termsAndConditions,
+            enableRoundOff: originalBill.enableRoundOff,
             customerName: originalBill.customerName || '',
             customerMobile: originalBill.customerMobile || '',
             customerPlace: originalBill.customerPlace || '',
             paymentMethod: originalBill.paymentMethod || 'Cash',
             items: originalBill.items.map((i: any) => ({
-                id: i.sareeId,
+                id: i.sareeId || i.id,
                 name: i.name,
                 barcode: i.barcode,
                 qty: i.qty,
                 sellingPrice: i.sellingPrice,
-                discountPercent: i.discountPercent,
-                discountAmount: i.discountAmount,
-                taxPercent: i.taxPercent,
-                taxAmount: i.taxAmount,
-                total: i.total
+                originalPrice: i.originalPrice,
+                isGstIncluded: Boolean(i.isGstIncluded),
+                discountPercent: i.discountPercent || 0,
+                discountAmount: i.discountAmount || 0,
+                taxPercent: i.taxPercent || 0,
+                taxAmount: i.taxAmount || 0,
+                total: i.total || i.qty * i.sellingPrice,
             })),
             paperType: 'thermal'
         };
         try {
             localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
-            toast.success(`Resuming bill...`);
+            toast.success(`Resuming bill ${originalBill.billNo || ''}...`);
             // Optionally, delete the held bill since we resumed it
             updateBill(id, { status: 'Cancelled' });
         } catch (e) {

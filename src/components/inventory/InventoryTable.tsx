@@ -60,11 +60,12 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/40 hover:bg-muted/40 text-[11px]">
-              <TableHead className="w-[30%]">Product Name & Barcode</TableHead>
-              <TableHead className="w-[15%]">Rack / Location</TableHead>
-              <TableHead className="w-[15%] text-right">Cost Price</TableHead>
-              <TableHead className="w-[15%] text-right">Selling Price</TableHead>
-              <TableHead className="w-[15%] text-center">Stock Level</TableHead>
+              <TableHead className="w-[28%]">Product Name & Barcode</TableHead>
+              <TableHead className="w-[14%]">Rack / Location</TableHead>
+              <TableHead className="w-[12%] text-right">Cost Price</TableHead>
+              <TableHead className="w-[14%] text-right">Selling Price</TableHead>
+              <TableHead className="w-[10%] text-center">GST %</TableHead>
+              <TableHead className="w-[12%] text-center">Stock Level</TableHead>
               <TableHead className="w-[10%] text-center">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -95,6 +96,17 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
 
                 <TableCell className="py-3 text-right font-mono font-bold text-primary">
                   ₹{item.sellingPrice ? item.sellingPrice.toLocaleString('en-IN') : '0'}
+                </TableCell>
+
+                <TableCell className="py-3 text-center">
+                  <div className="flex flex-col items-center gap-0.5">
+                    <Badge variant="outline" className="text-[11px] font-mono font-medium bg-primary/5 text-primary border-primary/20">
+                      {item.gstPercent !== undefined ? `${item.gstPercent}%` : '5%'}
+                    </Badge>
+                    <span className="text-[9px] text-muted-foreground font-medium">
+                      {item.isGstIncluded ? 'Incl.' : 'Excl.'}
+                    </span>
+                  </div>
                 </TableCell>
 
                 <TableCell className="py-3 text-center">
@@ -138,7 +150,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
 
             {products.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="h-32 text-center text-muted-foreground text-xs italic">
+                <TableCell colSpan={7} className="h-32 text-center text-muted-foreground text-xs italic">
                   No inventory products found matching your search.
                 </TableCell>
               </TableRow>

@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useData } from '@/contexts/DataContext';
-import { API_URL } from '@/lib/config';
 import { GstData, HsnItem } from './gstTypes';
 
 export function useGstReportsData() {
@@ -11,25 +10,7 @@ export function useGstReportsData() {
     const { bills, settings } = useData();
 
     const fetchGstData = async () => {
-        try {
-            setLoading(true);
-            const response = await fetch(`${API_URL}/reports/gst?month=${selectedMonth}`);
-            if (response.ok) {
-                const result = await response.json();
-                if (result && Array.isArray(result.hsnSummary)) {
-                    setData({
-                        totalTaxable: result.totalTaxable || 0,
-                        totalTax: result.totalTax || 0,
-                        b2bCount: result.b2bCount || 0,
-                        hsnSummary: result.hsnSummary
-                    });
-                    setLoading(false);
-                    return;
-                }
-            }
-        } catch (error) {
-            console.log("Calculating GST data from local bills");
-        }
+        setLoading(true);
 
         const filteredBills = selectedMonth
             ? bills.filter(b => (b.date || '').startsWith(selectedMonth))

@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
-import { API_URL } from '@/lib/config';
 import { Bill } from '@/types';
 import { ReportSummary, DetailedReportItem } from '@/components/reports/reportPrintExport';
 
@@ -41,7 +40,8 @@ export function useReportsData(bills: Bill[]) {
     setLoading(false);
   };
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
+    setLoading(true);
     let filtered = [...bills];
     if (fromDate) {
       filtered = filtered.filter((b) => (b.date || '') >= fromDate);
@@ -54,30 +54,7 @@ export function useReportsData(bills: Bill[]) {
   };
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const [summaryRes, detailedRes] = await Promise.all([
-          fetch(`${API_URL}/reports/summary`),
-          fetch(`${API_URL}/reports/detailed`),
-        ]);
-
-        if (summaryRes.ok && detailedRes.ok) {
-          const summaryData = await summaryRes.json();
-          const detailedData = await detailedRes.json();
-          setSummary(summaryData);
-          setDetailed(detailedData);
-          setLoading(false);
-          return;
-        }
-      } catch (error) {
-        console.log('Generating report data from local bills');
-      }
-
-      calculateReportData(bills);
-    };
-
-    fetchData();
+    calculateReportData(bills);
   }, [bills]);
 
   return {

@@ -5,7 +5,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Calendar as CalendarIcon, Download, FileSpreadsheet, FileText, Database } from 'lucide-react';
 import { toast } from 'sonner';
-import { API_URL } from '@/lib/config';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -24,9 +23,54 @@ const BackupRestore: React.FC = () => {
     const fetchBackupData = async () => {
         try {
             setLoading(true);
-            const response = await fetch(`${API_URL}/reports/backup?startDate=${startDate}&endDate=${endDate}`);
-            if (!response.ok) throw new Error('Failed to fetch backup data');
-            return await response.json();
+            const { db } = await import('@/lib/firebase');
+            const { collection, getDocs, query, where } = await import('firebase/firestore');
+
+            const start = new Date(startDate);
+            start.setHours(0, 0, 0, 0);
+            const end = new Date(endDate);
+            end.setHours(23, 59, 59, 999);
+
+            // Fetch Bills
+            const billsQuery = query(
+                collection(db, 'Bills'),
+                where('createdAt', '>=', start.toISOString()),
+                where('createdAt', '<=', end.toISOString())
+            );
+            const billsSnap = await getDocs(billsQuery);
+            const bills = billsSnap.docs.map(doc => doc.data());
+
+            // Fetch Expenses
+            const expensesQuery = query(
+                collection(db, 'Expenses'),
+                where('date', '>=', startDate),
+                where('date', '<=', endDate)
+            );
+            const expensesSnap = await getDocs(expensesQuery);
+            const expenses = expensesSnap.docs.map(doc => doc.data());
+
+            // Fetch Customers (all)
+            const customersSnap = await getDocs(collection(db, 'Customers'));
+            const customers = customersSnap.docs.map(doc => doc.data());
+
+            // Fetch Inventory (all)
+            const inventorySnap = await getDocs(collection(db, 'Products'));
+            const inventory = inventorySnap.docs.map(doc => doc.data());
+
+            return {
+                bills,
+                expenses,
+                customers,
+                inventory,
+                meta: {
+                    counts: {
+                        bills: bills.length,
+                        expenses: expenses.length,
+                        customers: customers.length,
+                        inventory: inventory.length
+                    }
+                }
+            };
         } catch (error) {
             toast.error('Error fetching data');
             return null;

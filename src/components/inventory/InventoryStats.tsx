@@ -9,10 +9,10 @@ interface InventoryStatsProps {
 
 export const InventoryStats: React.FC<InventoryStatsProps> = ({ products }) => {
   const totalProducts = products.length;
-  const totalStockUnits = products.reduce((acc, p) => acc + (p.stockQty || 0), 0);
-  const totalRetailValue = products.reduce((acc, p) => acc + (p.sellingPrice || 0) * (p.stockQty || 0), 0);
-  const lowStockCount = products.filter((p) => (p.stockQty || 0) > 0 && (p.stockQty || 0) <= 3).length;
-  const outOfStockCount = products.filter((p) => (p.stockQty || 0) <= 0).length;
+  const totalStockUnits = products.reduce((acc, p) => acc + Number(p.stockQty || 0), 0);
+  const totalRetailValue = products.reduce((acc, p) => acc + (Number(p.sellingPrice || 0) * Number(p.stockQty || 0)), 0);
+  const lowStockCount = products.filter((p) => Number(p.stockQty || 0) > 0 && Number(p.stockQty || 0) <= 3).length;
+  const outOfStockCount = products.filter((p) => Number(p.stockQty || 0) <= 0).length;
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

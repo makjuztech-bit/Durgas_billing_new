@@ -20,6 +20,7 @@ export interface Saree {
     sellingPrice: number;
     mrp: number;
     gstPercent: number;
+    isGstIncluded?: boolean;
     stockType: 'unique' | 'bulk';
     stockQty: number;
     rackLocation: string;
@@ -76,6 +77,38 @@ export interface Purchase {
     paymentStatus: 'Paid' | 'Partial' | 'Credit';
     status: 'completed' | 'pending';
     purchaseType: 'gst' | 'nongst';
+    paymentMethod?: string;
+}
+
+export interface PurchaseReturnItem {
+    id: string;
+    barcode: string;
+    name: string;
+    qty: number;
+    costPrice: number;
+    mrp?: number;
+    sellingPrice?: number;
+    reason: string;
+}
+
+export interface PurchaseReturn {
+    id: string;
+    returnNo: string;
+    date: string;
+    customerName?: string;
+    customerMobile?: string;
+    customerPlace?: string;
+    supplierName: string;
+    supplierLocation?: string;
+    supplierNumber?: string;
+    items?: PurchaseReturnItem[];
+    totalAmount: number;
+    amount?: number;
+    paymentMode?: string;
+    reason?: string;
+    originalBillNo?: string;
+    createdDate?: string;
+    status?: string;
 }
 
 export interface AlterationJob {

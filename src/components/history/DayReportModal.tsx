@@ -48,7 +48,12 @@ export const DayReportModal: React.FC<DayReportModalProps> = ({
           margin: 0 !important;
           padding: 0 !important;
           width: 80mm !important;
+          color: #000000 !important;
           -webkit-print-color-adjust: exact;
+        }
+        * {
+          color: #000000 !important;
+          border-color: #000000 !important;
         }
       }
     `,

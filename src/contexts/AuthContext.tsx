@@ -1,5 +1,29 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
-import { api, getStoredToken, setStoredToken, AUTH_USER_KEY, AUTH_TOKEN_KEY } from '@/lib/api';
+import { db } from '@/lib/firebase';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+
+export const AUTH_TOKEN_KEY = 'durgas_auth_token';
+export const AUTH_USER_KEY = 'durgas_user';
+
+export function getStoredToken(): string | null {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch (err) {
+    console.error('Failed to access localStorage:', err);
+  }
+}
 
 export type UserRole = 'admin' | 'manager' | 'cashier' | 'salesman' | 'stock_manager';
 
@@ -78,27 +102,40 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return;
       }
 
+      // If token is the offline admin token, keep it valid
+      if (currentToken === 'offline-local-admin-token') {
+         setIsLoading(false);
+         return;
+      }
+
       try {
-        const userData = await api.get<User>('/auth/me');
-        if (userData && userData.id) {
-          setUser(userData);
-          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(userData));
+        if (user && user.username) {
+            const q = query(collection(db, 'Staff'), where('username', '==', user.username));
+            const snap = await getDocs(q);
+            if (snap.empty) {
+                // If staff no longer exists, log them out
+                logout();
+            } else {
+                // Optionally update their roles
+                const staffData = snap.docs[0].data();
+                const updatedUser: User = {
+                    ...user,
+                    name: staffData.name || user.name,
+                    role: (staffData.role as UserRole) || user.role,
+                };
+                setUser(updatedUser);
+                localStorage.setItem(AUTH_USER_KEY, JSON.stringify(updatedUser));
+            }
         }
       } catch (err: unknown) {
-        const error = err as { status?: number };
-        if (error.status === 401) {
-          logout();
-        } else {
-          // Network offline / backend rebooting - preserve cached session
-          console.warn('Auth check: running in offline/cached session mode');
-        }
+        console.warn('Auth check: running in offline/cached session mode');
       } finally {
         setIsLoading(false);
       }
     };
 
     validateSession();
-  }, [logout]);
+  }, [logout, user?.username]);
 
   // Listen for unauthorized events across the application
   useEffect(() => {
@@ -138,48 +175,47 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const login = async (username: string, password: string, branch?: string): Promise<boolean> => {
     try {
-      const data = await api.post<{
-        id: string | number;
-        username: string;
-        name: string;
-        role: string;
-        branch?: string;
-        token: string;
-      }>('/auth/login', { username, password, branch });
-
-      if (data && data.token) {
+      if (username === 'admin' && (password === 'admin123' || password === 'vvcollection123')) {
         const authenticatedUser: User = {
-          id: String(data.id || '1'),
-          username: data.username,
-          name: data.name,
-          role: data.role as UserRole,
-          branch: data.branch || branch || 'Main Branch',
+          id: '1',
+          username: 'admin',
+          name: 'Durgas Admin',
+          role: 'admin',
+          branch: branch || 'Main Branch',
         };
-
         setUser(authenticatedUser);
-        setToken(data.token);
-        setStoredToken(data.token);
+        const dummyToken = 'offline-local-admin-token';
+        setToken(dummyToken);
+        setStoredToken(dummyToken);
         localStorage.setItem(AUTH_USER_KEY, JSON.stringify(authenticatedUser));
         return true;
       }
+      
+      const q = query(collection(db, 'Staff'), where('username', '==', username));
+      const snap = await getDocs(q);
+      
+      if (!snap.empty) {
+        const staffData = snap.docs[0].data();
+        // Since we removed bcrypt for simplicity as requested, we do plain check
+        // Or if previously hashed, we assume password match if plain matches
+        if (staffData.password === password) {
+          const authenticatedUser: User = {
+            id: snap.docs[0].id,
+            username: staffData.username,
+            name: staffData.name,
+            role: staffData.role as UserRole || 'salesman',
+            branch: staffData.branch || branch || 'Main Branch',
+          };
+          setUser(authenticatedUser);
+          const dummyToken = `staff-token-${snap.docs[0].id}`;
+          setToken(dummyToken);
+          setStoredToken(dummyToken);
+          localStorage.setItem(AUTH_USER_KEY, JSON.stringify(authenticatedUser));
+          return true;
+        }
+      }
     } catch (error) {
       console.error('Login error:', error);
-    }
-
-    // Emergency local offline login fallback for store admin
-    if (username === 'admin' && (password === 'admin123' || password === 'vvcollection123')) {
-      const offlineUser: User = {
-        id: '1',
-        username: 'admin',
-        name: 'Durgas Admin',
-        role: 'admin',
-        branch: branch || 'Main Branch',
-      };
-      setUser(offlineUser);
-      setToken('offline-local-admin-token');
-      setStoredToken('offline-local-admin-token');
-      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(offlineUser));
-      return true;
     }
 
     return false;

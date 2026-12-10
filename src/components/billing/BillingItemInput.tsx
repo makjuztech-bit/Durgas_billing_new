@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Trie } from '@/lib/trie';
 import { Saree } from '@/types';
-import { BillReceiptItem } from './BillReceipt';
+import { BillReceiptItem, calculateItemAmounts } from '@/lib/billingCalculations';
 import { soundFX } from '@/lib/soundEffects';
 import { toast } from 'sonner';
 
@@ -29,8 +29,17 @@ export const BillingItemInput: React.FC<BillingItemInputProps> = ({
   const [qty, setQty] = useState('1');
   const [discountPercent, setDiscountPercent] = useState('0');
   const [taxPercent, setTaxPercent] = useState(String(defaultTaxRate));
+  const [isGstIncluded, setIsGstIncluded] = useState(false);
 
-  const [suggestions, setSuggestions] = useState<{ name: string; price: number; barcode?: string }[]>([]);
+  interface SuggestionItem {
+    name: string;
+    price: number;
+    barcode?: string;
+    gstPercent?: number;
+    isGstIncluded?: boolean;
+  }
+
+  const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -43,22 +52,44 @@ export const BillingItemInput: React.FC<BillingItemInputProps> = ({
     if (name.trim().length > 0) {
       const results = itemTrie.searchPrefix(name);
       const barcodeMatches = sarees
-        .filter((s) => s.barcode?.toLowerCase().includes(name.toLowerCase()))
-        .map((s) => ({ name: s.name, price: s.sellingPrice || 0, barcode: s.barcode }));
+        .filter((s) => s.barcode?.toLowerCase().includes(name.toLowerCase()) || s.sareeCode?.toLowerCase().includes(name.toLowerCase()))
+        .map((s) => ({
+          name: s.name,
+          price: s.sellingPrice || s.mrp || 0,
+          barcode: s.barcode || s.sareeCode,
+          gstPercent: s.gstPercent !== undefined ? s.gstPercent : (s as any).taxPercent ?? defaultTaxRate,
+          isGstIncluded: s.isGstIncluded ?? false,
+        }));
 
-      const combined = [...results, ...barcodeMatches].slice(0, 6);
+      // Enrich trie results with inventory product's actual gstPercent and isGstIncluded if found
+      const enrichedResults = results.map((r) => {
+        const matched = sarees.find((s) => s.name.toLowerCase() === r.name.toLowerCase());
+        return {
+          name: r.name,
+          price: r.price,
+          barcode: matched?.barcode || matched?.sareeCode,
+          gstPercent: matched?.gstPercent !== undefined ? matched.gstPercent : (matched as any)?.taxPercent ?? defaultTaxRate,
+          isGstIncluded: matched?.isGstIncluded ?? false,
+        };
+      });
+
+      const combined = [...enrichedResults, ...barcodeMatches].slice(0, 6);
       setSuggestions(combined);
       setShowSuggestions(combined.length > 0);
     } else {
       setSuggestions([]);
       setShowSuggestions(false);
     }
-  }, [name, itemTrie, sarees]);
+  }, [name, itemTrie, sarees, defaultTaxRate]);
 
-  const selectSuggestion = (sug: { name: string; price: number; barcode?: string }) => {
+  const selectSuggestion = (sug: SuggestionItem) => {
     setName(sug.name);
     setPrice(String(sug.price));
     if (sug.barcode) setBarcode(sug.barcode);
+    if (sug.gstPercent !== undefined) {
+      setTaxPercent(String(sug.gstPercent));
+    }
+    setIsGstIncluded(Boolean(sug.isGstIncluded));
     setShowSuggestions(false);
   };
 
@@ -71,42 +102,59 @@ export const BillingItemInput: React.FC<BillingItemInputProps> = ({
     const matched = sarees.find(
       (s) =>
         s.barcode?.trim().toLowerCase() === query ||
+        s.sareeCode?.trim().toLowerCase() === query ||
         s.id?.toLowerCase() === query ||
         s.name.trim().toLowerCase() === query
     );
 
     if (matched) {
-      // Direct Barcode Hit! Add product immediately without requiring manual price
-      const itemPrice = matched.sellingPrice || 0;
+      // Direct Barcode Hit! Add product immediately with inventory price and GST%
+      const itemPrice = matched.sellingPrice || matched.mrp || 0;
       const itemQty = Math.max(1, Number(qty) || 1);
       const discPct = Math.max(0, Math.min(100, Number(discountPercent) || 0));
-      const taxPct = Math.max(0, Number(taxPercent) || defaultTaxRate);
+      // Read GST from product inventory
+      const productGst = matched.gstPercent !== undefined
+        ? matched.gstPercent
+        : ((matched as any).taxPercent !== undefined ? (matched as any).taxPercent : defaultTaxRate);
+      const taxPct = Math.max(0, Number(productGst));
+      const itemGstIncluded = Boolean(matched.isGstIncluded);
 
-      const base = itemQty * itemPrice;
-      const discAmt = base * (discPct / 100);
-      const taxAmt = (base - discAmt) * (taxPct / 100);
+      const calc = calculateItemAmounts({
+        qty: itemQty,
+        sellingPrice: itemPrice,
+        discountPercent: discPct,
+        taxPercent: taxPct,
+        isGstIncluded: itemGstIncluded,
+        name: matched.name,
+      });
 
       onAddItem({
         id: matched.id || Date.now().toString(),
         name: matched.name,
-        barcode: matched.barcode,
+        barcode: matched.barcode || matched.sareeCode,
         qty: itemQty,
         sellingPrice: itemPrice,
+        originalPrice: calc.originalPrice,
+        isGstIncluded: itemGstIncluded,
         discountPercent: discPct,
-        discountAmount: discAmt,
+        discountAmount: calc.discountAmount,
         taxPercent: taxPct,
-        taxAmount: taxAmt,
-        total: base - discAmt + taxAmt,
+        taxAmount: calc.taxAmount,
+        total: calc.total,
       });
 
       soundFX.playScanSuccess();
-      toast.success(`Scanned: ${matched.name} (₹${itemPrice.toLocaleString('en-IN')})`);
+      toast.success(
+        `Scanned: ${matched.name} (₹${itemPrice.toLocaleString('en-IN')}${itemGstIncluded ? ' [GST Incl]' : ''}, GST: ${taxPct}%)`
+      );
 
       setName('');
       setBarcode('');
       setPrice('');
       setQty('1');
       setDiscountPercent('0');
+      setTaxPercent(String(defaultTaxRate));
+      setIsGstIncluded(false);
       setShowSuggestions(false);
       inputRef.current?.focus();
       return;
@@ -133,23 +181,47 @@ export const BillingItemInput: React.FC<BillingItemInputProps> = ({
     const itemPrice = Number(price);
     const itemQty = Math.max(1, Number(qty) || 1);
     const discPct = Math.max(0, Math.min(100, Number(discountPercent) || 0));
-    const taxPct = Math.max(0, Number(taxPercent) || 0);
 
-    const base = itemQty * itemPrice;
-    const discAmt = base * (discPct / 100);
-    const taxAmt = (base - discAmt) * (taxPct / 100);
+    // Look up if this item matches a known inventory product to fetch inventory GST%
+    const query = name.trim().toLowerCase();
+    const barcodeQuery = barcode.trim().toLowerCase();
+    const matched = sarees.find(
+      (s) =>
+        (barcodeQuery && s.barcode?.trim().toLowerCase() === barcodeQuery) ||
+        (barcodeQuery && s.sareeCode?.trim().toLowerCase() === barcodeQuery) ||
+        s.name.trim().toLowerCase() === query
+    );
 
-    onAddItem({
-      id: Date.now().toString(),
-      name: name.trim(),
-      barcode: barcode.trim() || undefined,
+    const inventoryGst = matched?.gstPercent !== undefined ? matched.gstPercent : (matched as any)?.taxPercent;
+    const finalTaxPercent = (taxPercent !== '' && !isNaN(Number(taxPercent)))
+      ? Number(taxPercent)
+      : (inventoryGst !== undefined ? inventoryGst : defaultTaxRate);
+
+    const taxPct = Math.max(0, finalTaxPercent);
+    const itemGstIncluded = Boolean(matched?.isGstIncluded ?? isGstIncluded);
+
+    const calc = calculateItemAmounts({
       qty: itemQty,
       sellingPrice: itemPrice,
       discountPercent: discPct,
-      discountAmount: discAmt,
       taxPercent: taxPct,
-      taxAmount: taxAmt,
-      total: base - discAmt + taxAmt,
+      isGstIncluded: itemGstIncluded,
+      name: name.trim(),
+    });
+
+    onAddItem({
+      id: matched?.id || Date.now().toString(),
+      name: name.trim(),
+      barcode: barcode.trim() || matched?.barcode || matched?.sareeCode || undefined,
+      qty: itemQty,
+      sellingPrice: itemPrice,
+      originalPrice: calc.originalPrice,
+      isGstIncluded: itemGstIncluded,
+      discountPercent: discPct,
+      discountAmount: calc.discountAmount,
+      taxPercent: taxPct,
+      taxAmount: calc.taxAmount,
+      total: calc.total,
     });
 
     soundFX.playScanSuccess();
@@ -158,6 +230,8 @@ export const BillingItemInput: React.FC<BillingItemInputProps> = ({
     setPrice('');
     setQty('1');
     setDiscountPercent('0');
+    setTaxPercent(String(defaultTaxRate));
+    setIsGstIncluded(false);
     setShowSuggestions(false);
     inputRef.current?.focus();
   };
@@ -228,7 +302,7 @@ export const BillingItemInput: React.FC<BillingItemInputProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1 border-t">
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-3">
             <Label className="text-[11px] flex items-center gap-1 text-muted-foreground">
               <Percent className="h-3 w-3 text-amber-600" />
               Item Discount (%)
@@ -244,7 +318,7 @@ export const BillingItemInput: React.FC<BillingItemInputProps> = ({
             />
           </div>
 
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-3">
             <Label className="text-[11px] flex items-center gap-1 text-muted-foreground">
               <Calculator className="h-3 w-3 text-sky-600" />
               Item GST (%)
@@ -258,7 +332,22 @@ export const BillingItemInput: React.FC<BillingItemInputProps> = ({
             />
           </div>
 
-          <div className="sm:col-span-4 flex items-end">
+          <div className="sm:col-span-3">
+            <Label className="text-[11px] text-muted-foreground">GST In Price?</Label>
+            <button
+              type="button"
+              onClick={() => setIsGstIncluded(!isGstIncluded)}
+              className={`h-8 w-full mt-1 px-2 text-xs rounded border transition-colors flex items-center justify-center font-medium ${
+                isGstIncluded
+                  ? 'bg-primary/10 border-primary text-primary font-bold'
+                  : 'bg-background hover:bg-muted text-muted-foreground border-border'
+              }`}
+            >
+              {isGstIncluded ? '✓ Included' : '+ Extra'}
+            </button>
+          </div>
+
+          <div className="sm:col-span-3 flex items-end">
             <Button type="button" onClick={handleAdd} className="w-full h-8 text-xs gap-1.5">
               <Plus className="h-3.5 w-3.5" />
               Add Item

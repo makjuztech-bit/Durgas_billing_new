@@ -271,23 +271,43 @@ export const ProductFormDialog: React.FC<ProductFormDialogProps> = ({
               </div>
             )}
 
-            {/* GST % */}
-            <div className="space-y-2">
-              <Label>GST %</Label>
-              <Select
-                value={formData.gstPercent?.toString() || '5'}
-                onValueChange={(v) => setFormData({ ...formData, gstPercent: Number(v) })}
-              >
-                <SelectTrigger className="w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="bg-popover">
-                  <SelectItem value="0">0%</SelectItem>
-                  <SelectItem value="5">5%</SelectItem>
-                  <SelectItem value="12">12%</SelectItem>
-                  <SelectItem value="18">18%</SelectItem>
-                </SelectContent>
-              </Select>
+            {/* GST % & Calculation Type */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>GST %</Label>
+                <Select
+                  value={formData.gstPercent?.toString() || '5'}
+                  onValueChange={(v) => setFormData({ ...formData, gstPercent: Number(v) })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-popover">
+                    <SelectItem value="0">0%</SelectItem>
+                    <SelectItem value="3">3%</SelectItem>
+                    <SelectItem value="5">5%</SelectItem>
+                    <SelectItem value="12">12%</SelectItem>
+                    <SelectItem value="18">18%</SelectItem>
+                    <SelectItem value="28">28%</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Price includes GST?</Label>
+                <Select
+                  value={formData.isGstIncluded ? 'inclusive' : 'exclusive'}
+                  onValueChange={(v) => setFormData({ ...formData, isGstIncluded: v === 'inclusive' })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-popover">
+                    <SelectItem value="exclusive">Exclusive (+GST extra)</SelectItem>
+                    <SelectItem value="inclusive">Inclusive (GST in price)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             <Separator />

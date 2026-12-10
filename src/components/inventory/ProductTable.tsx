@@ -59,6 +59,7 @@ export const ProductTable: React.FC<ProductTableProps> = ({
             <TableHead className="font-bold text-foreground">Category</TableHead>
             <TableHead className="font-bold text-foreground text-right">MRP</TableHead>
             <TableHead className="font-bold text-foreground text-right">Selling Price</TableHead>
+            <TableHead className="font-bold text-foreground text-center">GST %</TableHead>
             <TableHead className="font-bold text-foreground text-center">Stock</TableHead>
             <TableHead className="font-bold text-foreground">Location</TableHead>
             <TableHead className="font-bold text-foreground">Status</TableHead>
@@ -68,7 +69,7 @@ export const ProductTable: React.FC<ProductTableProps> = ({
         <TableBody>
           {products.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={9} className="text-center py-12 text-muted-foreground">
+              <TableCell colSpan={10} className="text-center py-12 text-muted-foreground">
                 <Package className="h-10 w-10 mx-auto mb-2 opacity-20" />
                 <p className="font-medium text-sm">No products found</p>
                 <p className="text-xs text-muted-foreground">Try adjusting your filters or add a new product</p>
@@ -93,7 +94,7 @@ export const ProductTable: React.FC<ProductTableProps> = ({
                     <div>
                       <p className="font-semibold text-sm leading-tight">{product.name}</p>
                       <p className="text-xs text-muted-foreground font-mono">
-                        {product.sareeCode} • {product.barcode}
+                        {(product.sareeCode || '').replace(/^="(.+)"$/, '$1').replace(/(^"|"$)/g, '')} • {(product.barcode || '').replace(/^="(.+)"$/, '$1').replace(/(^"|"$)/g, '')}
                       </p>
                     </div>
                   </div>
@@ -108,6 +109,16 @@ export const ProductTable: React.FC<ProductTableProps> = ({
                 </TableCell>
                 <TableCell className="text-right font-mono font-bold text-sm text-foreground">
                   ₹{product.sellingPrice?.toLocaleString('en-IN') || 0}
+                </TableCell>
+                <TableCell className="text-center font-mono text-xs">
+                  <div className="flex flex-col items-center gap-0.5">
+                    <Badge variant="outline" className="text-[11px] font-mono bg-primary/5 text-primary border-primary/20">
+                      {product.gstPercent !== undefined ? `${product.gstPercent}%` : '5%'}
+                    </Badge>
+                    <span className="text-[9px] text-muted-foreground font-medium">
+                      {product.isGstIncluded ? 'Incl.' : 'Excl.'}
+                    </span>
+                  </div>
                 </TableCell>
                 <TableCell className="text-center font-mono text-xs">
                   <Badge variant="outline" className="px-2 py-0.5">

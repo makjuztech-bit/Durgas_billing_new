@@ -18,13 +18,44 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { toast } from 'sonner';
+import { useData } from '@/contexts/DataContext';
+import { sendViaWhatsApp } from '@/lib/whatsapp';
 
 const WhatsappMessenger: React.FC = () => {
+    const { customers, settings } = useData();
+    const storeName = settings?.storeName || 'Durgas Gold Covering & Textiles';
     const [template, setTemplate] = useState('offer');
-    const [message, setMessage] = useState('Hello! New Silk Saree collections have arrived at Lakshmi Silks. Visit us today for exclusive discounts!');
+    const [recipientType, setRecipientType] = useState<'customer' | 'direct'>('direct');
+    const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
+    const [directMobile, setDirectMobile] = useState('');
+    const [message, setMessage] = useState(`Hello! New Gold Covering & Silk collections have arrived at ${storeName}. Visit us today for exclusive discounts!`);
 
     const handleSend = () => {
-        toast.success(`Broadcasting messages via WhatsApp API`);
+        let mobile = '';
+        let customerName = 'Customer';
+        if (recipientType === 'customer') {
+            const customer = customers.find(c => c.id === selectedCustomerId);
+            if (!customer || !customer.mobile) {
+                toast.error('Please select a customer with a valid mobile number');
+                return;
+            }
+            mobile = customer.mobile;
+            customerName = customer.name;
+        } else {
+            if (!directMobile || directMobile.replace(/\D/g, '').length < 10) {
+                toast.error('Please enter a valid 10-digit mobile number');
+                return;
+            }
+            mobile = directMobile;
+        }
+
+        const personalized = message.replace(/\{Name\}/gi, customerName);
+        const sent = sendViaWhatsApp(mobile, personalized);
+        if (sent) {
+            toast.success(`WhatsApp message opened for ${mobile}`);
+        } else {
+            toast.error('Failed to open WhatsApp');
+        }
     };
 
     return (
@@ -43,28 +74,66 @@ const WhatsappMessenger: React.FC = () => {
                     </CardHeader>
                     <CardContent className="space-y-4">
                         <div className="space-y-2">
-                            <Label>Audience</Label>
-                            <Select defaultValue="all">
-                                <SelectTrigger>
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">All Customers</SelectItem>
-                                    <SelectItem value="vip">VIP Customers Only</SelectItem>
-                                    <SelectItem value="due">Customers with Pending Due</SelectItem>
-                                    <SelectItem value="inactive">Inactive (No purchase in 3 months)</SelectItem>
-                                </SelectContent>
-                            </Select>
+                            <Label>Send To</Label>
+                            <div className="grid grid-cols-2 gap-2">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={recipientType === 'direct' ? 'default' : 'outline'}
+                                    onClick={() => setRecipientType('direct')}
+                                    className="h-8 text-xs"
+                                >
+                                    Direct Phone No.
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={recipientType === 'customer' ? 'default' : 'outline'}
+                                    onClick={() => setRecipientType('customer')}
+                                    className="h-8 text-xs"
+                                >
+                                    Select Customer ({customers.length})
+                                </Button>
+                            </div>
                         </div>
+
+                        {recipientType === 'direct' ? (
+                            <div className="space-y-1.5">
+                                <Label className="text-xs">Customer Mobile Number *</Label>
+                                <Input
+                                    placeholder="e.g. 98424 00000"
+                                    value={directMobile}
+                                    onChange={(e) => setDirectMobile(e.target.value)}
+                                    className="h-8 text-xs font-mono"
+                                />
+                            </div>
+                        ) : (
+                            <div className="space-y-1.5">
+                                <Label className="text-xs">Choose Customer *</Label>
+                                <Select value={selectedCustomerId} onValueChange={setSelectedCustomerId}>
+                                    <SelectTrigger className="h-8 text-xs">
+                                        <SelectValue placeholder="Search / select registered customer" />
+                                    </SelectTrigger>
+                                    <SelectContent className="max-h-56">
+                                        {customers.map((c) => (
+                                            <SelectItem key={c.id} value={c.id}>
+                                                {c.name} ({c.mobile})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
+
                         <div className="space-y-2">
-                            <Label>Template</Label>
+                            <Label>Message Template</Label>
                             <Select value={template} onValueChange={(v) => {
                                 setTemplate(v);
-                                if (v === 'offer') setMessage('Hello! New Silk Saree collections have arrived at Lakshmi Silks. Visit us today for exclusive discounts!');
-                                if (v === 'due') setMessage('Dear Customer, This is a gentle reminder regarding your pending balance. Please pay at the earliest.');
-                                if (v === 'festival') setMessage('Happy Pongal! May this festival bring joy and prosperity. - Lakshmi Silks');
+                                if (v === 'offer') setMessage(`Hello {Name}! Exclusive new jewelry & saree collections have arrived at *${storeName}*. Visit us today for special discounts! ✨`);
+                                if (v === 'due') setMessage(`Dear {Name}, this is a gentle reminder regarding your pending balance at *${storeName}*. Please arrange for payment at your earliest convenience. Thank you! 🙏`);
+                                if (v === 'festival') setMessage(`Wishing you and your family a very Happy and Prosperous Festive Season! 🪔 - *${storeName}*`);
                             }}>
-                                <SelectTrigger>
+                                <SelectTrigger className="h-8 text-xs">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -74,17 +143,19 @@ const WhatsappMessenger: React.FC = () => {
                                 </SelectContent>
                             </Select>
                         </div>
+
                         <div className="space-y-2">
                             <Label>Message Content</Label>
                             <Textarea
-                                className="min-h-[150px]"
+                                className="min-h-[120px] text-xs"
                                 value={message}
                                 onChange={(e) => setMessage(e.target.value)}
                             />
-                            <p className="text-xs text-muted-foreground">Variables like {'{Name}'} can be used.</p>
+                            <p className="text-[11px] text-muted-foreground">Variables like <code>{'{Name}'}</code> are automatically replaced with the customer's name.</p>
                         </div>
-                        <Button className="w-full bg-green-600 hover:bg-green-700 text-white" onClick={handleSend}>
-                            <MessageSquare className="mr-2 h-4 w-4" /> Send Broadcast
+
+                        <Button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-2" onClick={handleSend}>
+                            <MessageSquare className="h-4 w-4" /> Open in WhatsApp
                         </Button>
                     </CardContent>
                 </Card>

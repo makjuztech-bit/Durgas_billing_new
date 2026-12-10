@@ -13,17 +13,15 @@ if (process.platform === 'linux') {
     args.push('--no-sandbox');
   }
 
-  // Detect phantom WAYLAND_DISPLAY (e.g. env var exists but socket doesn't)
-  const waylandDisplay = env.WAYLAND_DISPLAY;
-  if (waylandDisplay) {
-    const xdgRuntimeDir = env.XDG_RUNTIME_DIR || `/run/user/${process.getuid ? process.getuid() : 1000}`;
-    const waylandSocket = path.join(xdgRuntimeDir, waylandDisplay);
-    if (!fs.existsSync(waylandSocket)) {
-      delete env.WAYLAND_DISPLAY;
-      if (!args.some(a => a.startsWith('--ozone-platform='))) {
-        args.push('--ozone-platform=x11');
-      }
-    }
+  // Force X11 on Linux to prevent Wayland GTK print dialog crashes (Broken pipe)
+  delete env.WAYLAND_DISPLAY;
+  if (!args.some(a => a.startsWith('--ozone-platform='))) {
+    args.push('--ozone-platform=x11');
+  }
+
+  // Suppress harmless Linux Mesa/OpenGL VSync driver diagnostic messages
+  if (!args.some(a => a.startsWith('--log-level='))) {
+    args.push('--log-level=3');
   }
 }
 

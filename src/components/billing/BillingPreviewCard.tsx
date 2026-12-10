@@ -9,6 +9,11 @@ import { StoreSettings } from '@/types';
 interface BillingPreviewCardProps {
   paperType: 'thermal' | 'a4';
   items: BillReceiptItem[];
+  billNo?: string;
+  date?: string;
+  time?: string;
+  billType?: string;
+  termsAndConditions?: string;
   customerName?: string;
   customerMobile?: string;
   customerPlace?: string;
@@ -25,6 +30,11 @@ interface BillingPreviewCardProps {
 export const BillingPreviewCard: React.FC<BillingPreviewCardProps> = ({
   paperType,
   items,
+  billNo = 'DJ - 0001',
+  date,
+  time,
+  billType,
+  termsAndConditions,
   customerName,
   customerMobile,
   customerPlace,
@@ -203,7 +213,11 @@ export const BillingPreviewCard: React.FC<BillingPreviewCardProps> = ({
             <div className="w-full flex justify-center py-2">
               <BillReceipt
                 paperType="thermal"
-                billNo="PREVIEW"
+                billNo={billNo}
+                date={date}
+                time={time}
+                billType={billType}
+                termsAndConditions={termsAndConditions}
                 customerName={customerName}
                 customerMobile={customerMobile}
                 customerPlace={customerPlace}
@@ -241,7 +255,11 @@ export const BillingPreviewCard: React.FC<BillingPreviewCardProps> = ({
                 >
                   <BillReceipt
                     paperType="a4"
-                    billNo="PREVIEW"
+                    billNo={billNo}
+                    date={date}
+                    time={time}
+                    billType={billType}
+                    termsAndConditions={termsAndConditions}
                     customerName={customerName}
                     customerMobile={customerMobile}
                     customerPlace={customerPlace}
@@ -285,40 +303,40 @@ export const BillingPreviewCard: React.FC<BillingPreviewCardProps> = ({
                 </Button>
               </div>
 
-              <div className="space-y-1.5 py-1 text-[11px] text-gray-700">
+              <div className="space-y-1.5 py-1 text-[11px] text-gray-900">
                 <div className="flex justify-between items-center">
-                  <span className="text-gray-500">Customer:</span>
-                  <span className="font-semibold">{customerName || 'Walk-in Customer'}</span>
+                  <span className="text-gray-700 font-semibold">Customer:</span>
+                  <span className="font-bold text-gray-950">{customerName || 'Walk-in Customer'}</span>
                 </div>
                 {customerMobile && (
                   <div className="flex justify-between items-center">
-                    <span className="text-gray-500">Mobile:</span>
-                    <span className="font-mono">{customerMobile}</span>
+                    <span className="text-gray-700 font-semibold">Mobile:</span>
+                    <span className="font-mono font-bold text-gray-950">{customerMobile}</span>
                   </div>
                 )}
                 <div className="flex justify-between items-center">
-                  <span className="text-gray-500">Line Items:</span>
-                  <span className="font-medium">{items.length} items ({items.reduce((s, i) => s + i.qty, 0)} qty)</span>
+                  <span className="text-gray-700 font-semibold">Line Items:</span>
+                  <span className="font-bold text-gray-950">{items.length} items ({items.reduce((s, i) => s + i.qty, 0)} qty)</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-gray-500">Gross Subtotal:</span>
-                  <span className="font-mono">₹{subTotal.toFixed(2)}</span>
+                  <span className="text-gray-700 font-semibold">Gross Subtotal:</span>
+                  <span className="font-mono font-bold text-gray-950">₹{subTotal.toFixed(2)}</span>
                 </div>
                 {totalDiscountAmount > 0 && (
-                  <div className="flex justify-between items-center text-amber-700">
+                  <div className="flex justify-between items-center text-amber-900 font-bold">
                     <span>Total Discount:</span>
-                    <span className="font-mono">-₹{totalDiscountAmount.toFixed(2)}</span>
+                    <span className="font-mono font-black">-₹{totalDiscountAmount.toFixed(2)}</span>
                   </div>
                 )}
                 {totalTaxAmount > 0 && (
-                  <div className="flex justify-between items-center text-sky-700">
+                  <div className="flex justify-between items-center text-sky-900 font-bold">
                     <span>GST (CGST+SGST):</span>
-                    <span className="font-mono">+₹{totalTaxAmount.toFixed(2)}</span>
+                    <span className="font-mono font-black">+₹{totalTaxAmount.toFixed(2)}</span>
                   </div>
                 )}
-                <div className="flex justify-between items-center font-bold text-xs pt-1.5 border-t text-primary">
+                <div className="flex justify-between items-center font-black text-xs pt-1.5 border-t-2 border-primary text-primary">
                   <span>NET TOTAL:</span>
-                  <span className="font-mono text-sm">₹{grandTotal.toLocaleString('en-IN')}</span>
+                  <span className="font-mono text-sm font-black">₹{grandTotal.toLocaleString('en-IN')}</span>
                 </div>
               </div>
 
@@ -390,7 +408,11 @@ export const BillingPreviewCard: React.FC<BillingPreviewCardProps> = ({
                 >
                   <BillReceipt
                     paperType="a4"
-                    billNo="PREVIEW"
+                    billNo={billNo}
+                    date={date}
+                    time={time}
+                    billType={billType}
+                    termsAndConditions={termsAndConditions}
                     customerName={customerName}
                     customerMobile={customerMobile}
                     customerPlace={customerPlace}
@@ -410,7 +432,11 @@ export const BillingPreviewCard: React.FC<BillingPreviewCardProps> = ({
               <div className="shadow-2xl rounded-lg my-1">
                 <BillReceipt
                   paperType="a4"
-                  billNo="PREVIEW"
+                  billNo={billNo}
+                  date={date}
+                  time={time}
+                  billType={billType}
+                  termsAndConditions={termsAndConditions}
                   customerName={customerName}
                   customerMobile={customerMobile}
                   customerPlace={customerPlace}

@@ -17,6 +17,7 @@ const INITIAL_FORM_DATA: Partial<Saree> = {
   sellingPrice: 0,
   mrp: 0,
   gstPercent: 5,
+  isGstIncluded: false,
   stockType: 'bulk',
   stockQty: 10,
   rackLocation: '',

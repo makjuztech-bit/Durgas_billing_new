@@ -1,5 +1,6 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { DEFAULT_LOGO } from '@/assets/defaultLogo';
 import {
   LayoutDashboard,
   Receipt,
@@ -12,6 +13,7 @@ import {
   FileText,
   Settings,
   ChevronDown,
+  Database,
 } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { cn } from '@/lib/utils';
@@ -105,6 +107,7 @@ const navGroups: NavGroup[] = [
       { title: 'Sales Reports', titleKey: 'Reports', url: '/reports', icon: BarChart3 },
       { title: 'GST Reports', titleKey: 'GST Reports', url: '/gst-reports', icon: FileText },
       { title: 'Backup / Restore', titleKey: 'Backup / Restore', url: '/backup-restore', icon: Settings },
+      { title: 'Data Migration', titleKey: 'Data Migration', url: '/data-migration', icon: Database },
       { title: 'Admin Settings', titleKey: 'Admin Settings', url: '/admin-customization', icon: Settings },
       { title: 'Settings', titleKey: 'Settings', url: '/settings', icon: Settings },
     ],
@@ -124,7 +127,7 @@ export const AppSidebar: React.FC = () => {
       <SidebarHeader className="border-b border-sidebar-border px-4 py-4">
         <div className="flex items-center gap-3">
           <img
-            src="./durgas-logo.jpeg"
+            src={DEFAULT_LOGO}
             alt="Durgas"
             className="h-10 w-10 object-contain rounded-lg bg-white p-0.5 shadow-sm border border-amber-200/50 shrink-0"
           />

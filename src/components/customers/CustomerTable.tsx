@@ -33,7 +33,7 @@ import { Customer } from '@/types';
 interface CustomerTableProps {
   customers: Customer[];
   onEdit: (customer: Customer) => void;
-  onSendOffer: (mobile: string) => void;
+  onSendOffer: (mobile: string, name?: string) => void;
   onPayment: (name: string) => void;
   onDownloadLedger: (name: string) => void;
 }
@@ -136,7 +136,7 @@ export const CustomerTable: React.FC<CustomerTableProps> = ({
                         <Edit className="h-4 w-4 text-primary" />
                         Edit Profile
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => onSendOffer(c.mobile)} className="gap-2 text-emerald-600">
+                      <DropdownMenuItem onClick={() => onSendOffer(c.mobile, c.name)} className="gap-2 text-emerald-600">
                         <MessageSquare className="h-4 w-4" />
                         Send WhatsApp Offer
                       </DropdownMenuItem>

@@ -15,8 +15,8 @@ import {
     ShieldAlert
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { API_URL } from '@/lib/config';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useData } from '@/contexts/DataContext';
 
 export const DataMigration: React.FC = () => {
     const [module, setModule] = useState<string>('Products');
@@ -25,22 +25,30 @@ export const DataMigration: React.FC = () => {
     const [file, setFile] = useState<File | null>(null);
     const [importResult, setImportResult] = useState<any>(null);
 
+    const { sarees, customers, bills, suppliers, staffList } = useData();
+
     const handleExport = async () => {
         try {
             setIsExporting(true);
-            const response = await fetch(`${API_URL}/migration/export/${module}`);
-
-            if (!response.ok) throw new Error('Export failed');
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${module}_Export_${new Date().toISOString().split('T')[0]}.xlsx`;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-            document.body.removeChild(a);
+            const { utils, writeFile } = await import('xlsx');
+            
+            let data: any[] = [];
+            if (module === 'Products') {
+                data = sarees.map(s => ({ ...s }));
+            } else if (module === 'Customers') {
+                data = customers.map(c => ({ ...c }));
+            } else if (module === 'Bills') {
+                data = bills.map(b => ({ ...b }));
+            } else if (module === 'Suppliers') {
+                data = suppliers.map(s => ({ ...s }));
+            } else if (module === 'Staff') {
+                data = staffList.map(s => ({ ...s }));
+            }
+            
+            const ws = utils.json_to_sheet(data);
+            const wb = utils.book_new();
+            utils.book_append_sheet(wb, ws, module);
+            writeFile(wb, `${module}_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
 
             toast.success(`${module} data exported successfully`);
         } catch (error) {
@@ -53,17 +61,25 @@ export const DataMigration: React.FC = () => {
 
     const handleDownloadTemplate = async () => {
         try {
-            const response = await fetch(`${API_URL}/migration/template/${module}`);
-            if (!response.ok) throw new Error('Template download failed');
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${module}_Template.xlsx`;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
+            const { utils, writeFile } = await import('xlsx');
+            
+            let data: any[] = [];
+            if (module === 'Products') {
+                data = [{ barcode: '', name: '', nameTamil: '', category: '', department: '', rackLocation: '', purchasePrice: 0, mrp: 0, sellingPrice: 0, stockQty: 0 }];
+            } else if (module === 'Customers') {
+                data = [{ name: '', mobile: '', place: '', type: 'Retail' }];
+            } else if (module === 'Bills') {
+                data = [{ billNo: '', customerName: '', customerMobile: '', grandTotal: 0, paymentMethod: 'Cash', date: new Date().toISOString() }];
+            } else if (module === 'Suppliers') {
+                data = [{ name: '', mobile: '', location: '', gstin: '' }];
+            } else if (module === 'Staff') {
+                data = [{ name: '', role: '', mobile: '', commissionType: 'Fixed', commissionValue: 0 }];
+            }
+            
+            const ws = utils.json_to_sheet(data);
+            const wb = utils.book_new();
+            utils.book_append_sheet(wb, ws, module);
+            writeFile(wb, `${module}_Template.xlsx`);
 
             toast.success('Template downloaded');
         } catch (error) {
@@ -81,22 +97,50 @@ export const DataMigration: React.FC = () => {
             setIsImporting(true);
             setImportResult(null);
 
-            const formData = new FormData();
-            formData.append('file', file);
-
-            const response = await fetch(`${API_URL}/migration/import`, {
-                method: 'POST',
-                body: formData,
-            });
-
-            const data = await response.json();
-
-            if (response.ok) {
-                setImportResult(data.results);
-                toast.success('Import process completed');
-            } else {
-                toast.error(data.message || 'Import failed');
+            const { read, utils } = await import('xlsx');
+            const dataBuffer = await file.arrayBuffer();
+            const wb = read(dataBuffer);
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const json: any[] = utils.sheet_to_json(ws);
+            
+            if (json.length === 0) {
+                toast.error('File is empty');
+                return;
             }
+
+            const { db } = await import('@/lib/firebase');
+            const { writeBatch, doc, collection } = await import('firebase/firestore');
+            const batch = writeBatch(db);
+            const colRef = collection(db, module);
+            
+            let inserted = 0;
+            let updated = 0;
+            let failed = 0;
+            
+            for (const item of json) {
+                try {
+                    const docRef = item.id ? doc(db, module, item.id) : doc(colRef);
+                    batch.set(docRef, item, { merge: true });
+                    if (item.id) updated++;
+                    else inserted++;
+                } catch {
+                    failed++;
+                }
+            }
+            
+            await batch.commit();
+
+            setImportResult({
+                module,
+                inserted,
+                updated,
+                failed,
+                errors: []
+            });
+            toast.success('Import process completed');
+            
+            // Reload window to sync state
+            setTimeout(() => window.location.reload(), 1500);
         } catch (error) {
             toast.error('Error uploading file');
             console.error(error);
@@ -136,6 +180,9 @@ export const DataMigration: React.FC = () => {
                                 <SelectContent>
                                     <SelectItem value="Products">Products (Inventory)</SelectItem>
                                     <SelectItem value="Customers">Customers</SelectItem>
+                                    <SelectItem value="Bills">Bills (Sales Ledger)</SelectItem>
+                                    <SelectItem value="Suppliers">Suppliers</SelectItem>
+                                    <SelectItem value="Staff">Staff</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>

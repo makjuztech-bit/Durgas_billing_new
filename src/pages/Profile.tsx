@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { API_URL } from '@/lib/config';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -27,23 +26,16 @@ const Profile: React.FC = () => {
 
         setIsUpdatingProfile(true);
         try {
-            const response = await fetch(`${API_URL}/auth/update`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    username: user?.username,
-                    newName: editName,
-                    newUsername: editUsername
-                })
-            });
-
-            const data = await response.json();
-
-            if (response.ok) {
+            const { db } = await import('@/lib/firebase');
+            const { doc, updateDoc } = await import('firebase/firestore');
+            
+            if (user?.id) {
+                await updateDoc(doc(db, 'Staff', user.id), {
+                    name: editName,
+                    username: editUsername
+                });
                 toast.success('Profile updated successfully');
-                updateUserData({ name: data.user.name, username: data.user.username });
-            } else {
-                toast.error(data.message || 'Failed to update profile');
+                updateUserData({ name: editName, username: editUsername });
             }
         } catch (error) {
             toast.error('Error updating profile');
@@ -65,23 +57,16 @@ const Profile: React.FC = () => {
 
         setIsLoading(true);
         try {
-            const response = await fetch(`${API_URL}/auth/update`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    username: user?.username,
-                    newPassword: newPassword
-                })
-            });
-
-            const data = await response.json();
-
-            if (response.ok) {
+            const { db } = await import('@/lib/firebase');
+            const { doc, updateDoc } = await import('firebase/firestore');
+            
+            if (user?.id) {
+                await updateDoc(doc(db, 'Staff', user.id), {
+                    password: newPassword
+                });
                 toast.success('Password updated successfully');
                 setNewPassword('');
                 setConfirmPassword('');
-            } else {
-                toast.error(data.message || 'Failed to update password');
             }
         } catch (error) {
             toast.error('Error updating password');

@@ -67,7 +67,7 @@ export const A4BarcodePrintDialog: React.FC<A4BarcodePrintDialogProps> = ({
   const [labelWidthMm, setLabelWidthMm] = useState<number>(80);
   const [labelHeightMm, setLabelHeightMm] = useState<number>(12);
   const [barcodeHeight, setBarcodeHeight] = useState<number>(20);
-  const [barcodeWidth, setBarcodeWidth] = useState<number>(1.1);
+  const [barcodeWidth, setBarcodeWidth] = useState<number>(1.5);
   const [marginMm, setMarginMm] = useState<number>(0);
   const [gapHorizontalMm, setGapHorizontalMm] = useState<number>(0);
   const [gapVerticalMm, setGapVerticalMm] = useState<number>(0);
@@ -84,6 +84,7 @@ export const A4BarcodePrintDialog: React.FC<A4BarcodePrintDialogProps> = ({
   const [showStoreName, setShowStoreName] = useState<boolean>(true);
   const [showPrice, setShowPrice] = useState<boolean>(true);
   const [showItemName, setShowItemName] = useState<boolean>(true);
+  const [showBarcodeText, setShowBarcodeText] = useState<boolean>(true);
 
   // Dumbbell custom widths
   const [flapLeftWidthPct, setFlapLeftWidthPct] = useState<number>(33);
@@ -190,19 +191,19 @@ export const A4BarcodePrintDialog: React.FC<A4BarcodePrintDialogProps> = ({
     setMarginMm(preset.marginMm);
     if (preset.labelHeightMm <= 14) {
       setBarcodeHeight(12);
-      setBarcodeWidth(0.8);
+      setBarcodeWidth(1.5);
     } else if (preset.labelHeightMm <= 22) {
       setBarcodeHeight(14);
-      setBarcodeWidth(0.85);
+      setBarcodeWidth(1.5);
     } else if (preset.labelHeightMm <= 28) {
       setBarcodeHeight(18);
-      setBarcodeWidth(1.0);
+      setBarcodeWidth(1.6);
     } else if (preset.labelHeightMm >= 45) {
       setBarcodeHeight(30);
-      setBarcodeWidth(1.4);
+      setBarcodeWidth(1.8);
     } else {
       setBarcodeHeight(22);
-      setBarcodeWidth(1.1);
+      setBarcodeWidth(1.6);
     }
     setAutoFit(false);
     setManualColumns(preset.columns.toString());
@@ -224,16 +225,18 @@ export const A4BarcodePrintDialog: React.FC<A4BarcodePrintDialogProps> = ({
       sheetsArr.push(allBarcodes.slice(i, i + perSheet));
     }
 
+    const currentSelectedProduct = allProducts.find(p => p.id === selectedId) || product || null;
+
     printBarcodeLabels({
       barcodes: allBarcodes,
       sheets: sheetsArr,
       isThermal,
       storeName: 'DURGAS',
-      selectedProduct: product || null,
+      selectedProduct: currentSelectedProduct,
       showStoreName,
       showProductName: showItemName,
       showPrice,
-      showBarcodeText: true,
+      showBarcodeText,
       columnsCount: layout.columns,
       labelWidthMm,
       labelHeightMm,
@@ -242,6 +245,8 @@ export const A4BarcodePrintDialog: React.FC<A4BarcodePrintDialogProps> = ({
       barcodeBarWidth: barcodeWidth,
       flapLeftWidthPct,
       flapRightWidthPct,
+      marginTopMm: 1.6 + marginMm,
+      marginBottomMm: Math.max(0, 0.2 - marginMm),
     });
   };
 
@@ -253,16 +258,18 @@ export const A4BarcodePrintDialog: React.FC<A4BarcodePrintDialogProps> = ({
       sheetsArr.push(allBarcodes.slice(i, i + perSheet));
     }
 
+    const currentSelectedProduct = allProducts.find(p => p.id === selectedId) || product || null;
+
     downloadBarcodePdf({
       barcodes: allBarcodes,
       sheets: sheetsArr,
       isThermal,
       storeName: 'DURGAS',
-      selectedProduct: product || null,
+      selectedProduct: currentSelectedProduct,
       showStoreName,
       showProductName: showItemName,
       showPrice,
-      showBarcodeText: true,
+      showBarcodeText,
       columnsCount: layout.columns,
       labelWidthMm,
       labelHeightMm,
@@ -520,6 +527,10 @@ export const A4BarcodePrintDialog: React.FC<A4BarcodePrintDialogProps> = ({
                   <Switch checked={showPrice} onCheckedChange={setShowPrice} />
                   <span className="text-[11px]">Price (₹)</span>
                 </div>
+                <div className="flex items-center gap-1.5 mt-2">
+                  <Switch checked={showBarcodeText} onCheckedChange={setShowBarcodeText} />
+                  <span className="text-[11px]">Code Text</span>
+                </div>
               </div>
             </div>
 
@@ -744,10 +755,9 @@ export const A4BarcodePrintDialog: React.FC<A4BarcodePrintDialogProps> = ({
                         {showStoreName && (
                           <>
                             <img src={LOGO_EMBLEM_BASE64} alt="Logo" className="max-h-[15px] max-w-[38px] object-contain mb-1" />
-                            <div className="text-[7.5px] font-black text-[#065f3d] mb-1" style={{ fontFamily: '"Cinzel", serif', letterSpacing: '0.6px' }}>DURGAS</div>
+                            <div className="text-[7.5px] font-black text-[#065f3d]" style={{ fontFamily: '"Cinzel", serif', letterSpacing: '0.6px' }}>DURGAS</div>
                           </>
                         )}
-                        <div className="text-[5px] font-bold text-slate-800" style={{ fontFamily: '"Inter", sans-serif', letterSpacing: '0.2px' }}>W: {product?.weight || '8.000g'} &bull; {product?.material || '916 KDM'}</div>
                       </div>
 
                       {/* Middle Gap */}
@@ -760,34 +770,42 @@ export const A4BarcodePrintDialog: React.FC<A4BarcodePrintDialogProps> = ({
 
                       {/* Right Flap */}
                       <div 
-                        className="flex flex-col items-center justify-center shrink-0 px-1 py-1 h-full border-l border-dashed border-gray-300"
+                        className="flex flex-col items-stretch justify-center shrink-0 px-1 py-1 h-full border-l border-dashed border-gray-300 overflow-hidden"
                         style={{ width: `${flapRightWidthPct}%` }}
                       >
-                         <div className="flex justify-between items-center w-full mb-0.5">
-                           <div className="text-[5px] font-bold uppercase truncate max-w-[55%] min-w-0 text-left text-slate-700" style={{ fontFamily: '"Inter", sans-serif' }}>{showItemName ? name : 'ITEM'}</div>
-                           <div className="text-[6px] font-black tracking-tight text-right text-black whitespace-nowrap shrink-0 ml-1" style={{ fontFamily: '"Inter", sans-serif' }}>₹{showPrice ? price.toLocaleString('en-IN') : '0'}</div>
-                         </div>
-                         <div className="w-full flex justify-center items-center origin-center px-0.5 box-border overflow-hidden h-[20px]">
+                         {(showItemName || showPrice) && (
+                           <div className="flex justify-between items-center w-full mb-0.5 shrink-0">
+                             {showItemName && <div className="text-[5px] font-bold uppercase truncate max-w-[55%] min-w-0 text-left text-slate-700" style={{ fontFamily: '"Inter", sans-serif' }}>{name}</div>}
+                             {showPrice && <div className="text-[6px] font-black tracking-tight text-right text-black whitespace-nowrap shrink-0 ml-auto" style={{ fontFamily: '"Inter", sans-serif' }}>₹{price.toLocaleString('en-IN')}</div>}
+                           </div>
+                         )}
+                         
+                         <div className="w-full flex-1 flex justify-center items-center overflow-hidden min-h-0">
                            {codeType === 'qr' ? (
                              <QRCodeSVG
                                value={barcode || 'SK-000000'}
-                               size={20}
-                               level="H"
+                               style={{ width: '100%', height: '100%', maxWidth: '100%', maxHeight: '100%' }}
+                               level="M"
                                includeMargin={true}
                              />
                            ) : (
-                             <Barcode
-                               value={barcode || 'SK-000000'}
-                               width={1.0}
-                               height={18}
-                               fontSize={0}
-                               margin={2}
-                               displayValue={false}
-                               background="transparent"
-                             />
+                             <div className="w-full h-full flex items-center justify-center overflow-hidden [&>svg]:w-full [&>svg]:h-full [&>svg]:max-h-full">
+                               <Barcode
+                                 value={barcode || 'SK-000000'}
+                                 width={barcodeWidth}
+                                 height={barcodeHeight}
+                                 fontSize={0}
+                                 margin={0}
+                                 displayValue={false}
+                                 background="transparent"
+                               />
+                             </div>
                            )}
                          </div>
-                         <span className="text-[5px] font-bold text-slate-900 font-mono text-center mt-0.5 whitespace-nowrap" style={{ letterSpacing: '0.5px' }}>{barcode}</span>
+                         
+                         {showBarcodeText && (
+                           <span className="text-[5px] font-bold text-slate-900 font-mono text-center mt-0.5 whitespace-nowrap shrink-0" style={{ letterSpacing: '0.5px' }}>{barcode}</span>
+                         )}
                       </div>
                     </div>
                   ))}

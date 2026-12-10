@@ -36,6 +36,7 @@ const PurchaseReturn = lazy(() => import("./pages/PurchaseReturn"));
 const AdminCustomization = lazy(() => import("./pages/AdminCustomization"));
 const BackupRestore = lazy(() => import("./pages/BackupRestore"));
 const WhatsappMessenger = lazy(() => import("./pages/WhatsappMessenger"));
+const DataMigration = lazy(() => import("./pages/DataMigration").then(m => ({ default: m.DataMigration })));
 
 const queryClient = new QueryClient();
 
@@ -122,6 +123,7 @@ const AppRoutes = () => {
           <Route path="/admin-customization" element={<AdminCustomization />} />
           <Route path="/backup-restore" element={<BackupRestore />} />
           <Route path="/whatsapp-messenger" element={<WhatsappMessenger />} />
+          <Route path="/data-migration" element={<DataMigration />} />
         </Route>
 
         {/* 404 */}
